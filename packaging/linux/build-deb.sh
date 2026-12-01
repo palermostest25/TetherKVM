@@ -26,8 +26,8 @@ Section: utils
 Priority: optional
 Architecture: ${DEBARCH}
 Installed-Size: ${SIZE}
-Depends: libc6 (>= 2.35), libasound2t64 | libasound2
-Recommends: mesa-vulkan-drivers | libvulkan1 | libgl1
+Depends: libc6 (>= 2.35), libasound2t64 | libasound2, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libxcursor1, libxi6
+Recommends: mesa-vulkan-drivers | libvulkan1 | libgl1, libwayland-client0
 Maintainer: DezKVM Desktop contributors <noreply@users.noreply.github.com>
 Homepage: https://github.com/palermostest25/DezKVM-Go
 Description: Lightweight offline USB KVM client

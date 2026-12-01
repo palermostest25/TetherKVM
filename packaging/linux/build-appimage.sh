@@ -35,7 +35,8 @@ fi
 # The binary only needs the system's libc, libm, libgcc_s and libasound
 # (ALSA, present on every desktop distribution; excluded from AppImages by
 # convention). GPU, X11/Wayland and Vulkan libraries are loaded at runtime
-# from the host, as they must match its drivers.
+# from the host, as they must match its drivers (on X11 that includes
+# libxkbcommon-x11, libXcursor and libXi, present on desktop systems).
 ARCH=$ARCH APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" --no-appstream "$APPDIR" "$OUT/DezKVM_Desktop-${VERSION}-${ARCH}.AppImage"
 rm -rf "$WORK"
 echo "built $OUT/DezKVM_Desktop-${VERSION}-${ARCH}.AppImage"
