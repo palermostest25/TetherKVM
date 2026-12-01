@@ -73,7 +73,7 @@ pub fn list_devices() -> Vec<VideoDeviceRef> {
             }
         })
         .collect();
-    out.sort_by(|a, b| b.capture_likelihood().cmp(&a.capture_likelihood()));
+    out.sort_by_key(|d| std::cmp::Reverse(d.capture_likelihood()));
     out
 }
 

@@ -106,7 +106,7 @@ pub fn list_devices() -> Vec<VideoDeviceRef> {
                 }
             })
             .collect();
-        out.sort_by(|a, b| b.capture_likelihood().cmp(&a.capture_likelihood()));
+        out.sort_by_key(|d| std::cmp::Reverse(d.capture_likelihood()));
         out
     })
 }
@@ -154,9 +154,12 @@ pub fn list_modes(dev: &VideoDeviceRef) -> Result<Vec<Mode>, CaptureError> {
     })
 }
 
+/// A delivered frame: tightly packed data, width, height, format.
+type DeliveredFrame = (Vec<u8>, u32, u32, PixelFormat);
+
 /// Shared between the delegate (AVFoundation queue) and the stream.
 struct Sink {
-    slot: Mutex<Option<(Vec<u8>, u32, u32, PixelFormat)>>,
+    slot: Mutex<Option<DeliveredFrame>>,
     cv: Condvar,
     spare: Mutex<Vec<u8>>,
 }
