@@ -19,7 +19,7 @@ XVFB_PID=$!
 sleep 1
 export XDG_CONFIG_HOME="$WORK/cfg" XDG_DATA_HOME="$WORK/data"
 REPORT="$WORK/report.txt"
-"$BIN" --demo --demo-report "$REPORT" --exit-after 20 >"$WORK/app.log" 2>&1 &
+"$BIN" --demo --demo-report "$REPORT" --exit-after 24 >"$WORK/app.log" 2>&1 &
 APP=$!
 for _ in $(seq 1 50); do
   WID=$(xdotool search --name "DezKVM Desktop" 2>/dev/null | head -1 || true)
@@ -57,6 +57,27 @@ xdotool key Control_R
 sleep 0.4
 xdotool type --delay 30 "qqq"
 sleep 0.3
+# 7. Focus loss while a key is held: start a second window, capture again,
+#    hold Shift, switch focus to the other window. Shift must be released on
+#    the target and control released.
+XDG_CONFIG_HOME="$WORK/cfg2" "$BIN" --demo --session other --exit-after 8 >/dev/null 2>&1 &
+OTHER=$!
+for _ in $(seq 1 50); do
+  WID2=$(xdotool search --name "DezKVM Desktop — other" 2>/dev/null | head -1 || true)
+  [ -n "${WID2:-}" ] && break
+  sleep 0.2
+done
+xdotool windowfocus "$WID"
+sleep 0.3
+xdotool mousemove 640 400 click 1
+sleep 0.4
+xdotool keydown shift_l
+sleep 0.3
+xdotool windowfocus "$WID2"
+sleep 0.5
+xdotool keyup shift_l
+sleep 0.3
+kill $OTHER 2>/dev/null || true
 wait $APP || true
 echo "---- report"
 cat "$REPORT"
@@ -66,7 +87,8 @@ check 'typed="abc 123x"'
 check 'buttons=0'
 check 'modifiers=0'
 check 'keys=\[0, 0, 0, 0, 0, 0\]'
-check 'clicks=3'
+check 'clicks=4'
+grep -q "capture released: focus lost" "$WORK/app.log" && echo "ok: focus loss released control" || { echo "FAIL: no release on focus loss"; fail=1; }
 grep -q "capture released: held Escape" "$WORK/app.log" || grep -q "capture released: release shortcut" "$WORK/app.log" || { echo "FAIL: no release in log"; fail=1; }
 # Cursor: x=64 on a 1280-wide letterboxed 16:9 picture -> ~96 px of 1920.
 cx=$(sed -n 's/cursor_x=\([0-9.]*\)/\1/p' "$REPORT"); cy=$(sed -n 's/cursor_y=\([0-9.]*\)/\1/p' "$REPORT")
