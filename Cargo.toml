@@ -1,0 +1,34 @@
+[workspace]
+resolver = "2"
+members = ["crates/kvm-core", "crates/kvm-hid", "crates/kvm-video", "crates/kvm-audio", "app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/palermostest25/DezKVM-Go"
+rust-version = "1.95"
+authors = ["DezKVM Desktop contributors"]
+
+[workspace.dependencies]
+kvm-core = { path = "crates/kvm-core" }
+kvm-hid = { path = "crates/kvm-hid" }
+kvm-video = { path = "crates/kvm-video" }
+kvm-audio = { path = "crates/kvm-audio" }
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+log = "0.4"
+crossbeam-channel = "0.5"
+parking_lot = "0.12"
+thiserror = "2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+strip = "symbols"
+
+# Fast image decoding even in debug builds keeps development usable.
+[profile.dev.package."*"]
+opt-level = 2
