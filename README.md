@@ -44,7 +44,7 @@ releases page.
 | Linux x64, ARM64 | `.AppImage` (any distro) or `.deb` (Debian/Ubuntu 22.04+) | The `.deb` adds a udev rule so CH340-type cables work without the `dialout` group. Remove with `sudo apt remove dezkvm-desktop`. |
 
 Settings are stored in the platform config directory
-(`%APPDATA%\DezKVM\DezKVM Desktop`, `~/Library/Application Support/org.DezKVM.DezKVM-Desktop`,
+(`%APPDATA%\DezKVM\DezKVM Desktop\config`, `~/Library/Application Support/org.DezKVM.DezKVM-Desktop`,
 `~/.config/dezkvmdesktop`). Uninstalling keeps them; delete that folder to
 remove them.
 
@@ -172,7 +172,7 @@ scripts/e2e-demo.sh target/release/dezkvm-desktop
   simulators.
 
 All automated tests use simulated devices. Real hardware must be validated
-with [docs/HARDWARE_VALIDATION.md](docs/HARDWARE_VALIDATION.md).
+with [docs/HARDWARE_VALIDATION.md](docs/HARDWARE_VALIDATION.md). [docs/STATUS.md](docs/STATUS.md) lists exactly what is verified where, and [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) the measured performance.
 
 ## Licence
 

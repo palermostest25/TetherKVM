@@ -21,7 +21,7 @@ if (Test-Path (Join-Path $root "THIRD_PARTY_LICENSES_FULL.txt")) { Copy-Item (Jo
 @"
 DezKVM Desktop $Version ($Arch)
 
-Portable: run dezkvm-desktop.exe. Settings are stored in %APPDATA%\DezKVM\DezKVM Desktop.
+Portable: run dezkvm-desktop.exe. Settings are stored in %APPDATA%\DezKVM\DezKVM Desktop\config.
 Connect the HDMI capture card and the CH9329 KVM cable; both are detected automatically.
 CH340 cables need the WCH CH340 driver (installed automatically by Windows Update on most systems).
 

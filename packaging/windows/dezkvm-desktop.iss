@@ -57,5 +57,5 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Run]
 Filename: "{app}\dezkvm-desktop.exe"; Description: "{cm:LaunchProgram,DezKVM Desktop}"; Flags: nowait postinstall skipifsilent
 
-; Settings live in %APPDATA%\DezKVM\DezKVM Desktop and are kept on uninstall
+; Settings live in %APPDATA%\DezKVM\DezKVM Desktop\config and are kept on uninstall
 ; so a reinstall remembers your devices. Delete that folder to remove them.
