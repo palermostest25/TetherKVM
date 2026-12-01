@@ -7,6 +7,7 @@
 pub mod ch9329;
 pub mod coords;
 pub mod hid;
+pub mod identity;
 pub mod keys;
 pub mod layout;
 pub mod macros;
@@ -14,6 +15,5 @@ pub mod modmap;
 pub mod pointer;
 pub mod release;
 pub mod settings;
-pub mod identity;
 
 pub use hid::{HidReport, HidState, MouseButton};

@@ -67,7 +67,11 @@ fn parse_duration_ms(s: &str) -> Option<u64> {
 }
 
 fn parse_media(s: &str) -> Option<MediaKey> {
-    let n: String = s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+    let n: String = s
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase();
     Some(match n.as_str() {
         "mute" => MediaKey::Mute,
         "volumeup" | "volup" => MediaKey::VolumeUp,
@@ -89,13 +93,17 @@ fn parse_step(s: &str, line: usize) -> Result<Option<Step>, ParseError> {
     }
     let lower = s.to_ascii_lowercase();
     let word_rest = |w: &str| -> Option<&str> {
-        if lower.starts_with(w) && s.len() > w.len() && s.as_bytes()[w.len()].is_ascii_whitespace() {
+        if lower.starts_with(w) && s.len() > w.len() && s.as_bytes()[w.len()].is_ascii_whitespace()
+        {
             Some(s[w.len()..].trim())
         } else {
             None
         }
     };
-    if let Some(r) = word_rest("wait").or_else(|| word_rest("delay")).or_else(|| word_rest("sleep")) {
+    if let Some(r) = word_rest("wait")
+        .or_else(|| word_rest("delay"))
+        .or_else(|| word_rest("sleep"))
+    {
         return parse_duration_ms(r)
             .map(|ms| Some(Step::Wait(ms)))
             .ok_or_else(|| err(format!("invalid duration '{r}'")));
@@ -250,15 +258,27 @@ mod tests {
         assert_eq!(
             s,
             vec![
-                Step::Tap(Chord { modifiers: 0x05, keys: vec![u::DELETE] }),
+                Step::Tap(Chord {
+                    modifiers: 0x05,
+                    keys: vec![u::DELETE]
+                }),
                 Step::Wait(500),
                 Step::Wait(1500),
                 Step::Text("Hello; world".into()),
                 Step::Hold(u::LEFT_SHIFT),
-                Step::Tap(Chord { modifiers: 0, keys: vec![u::A] }),
+                Step::Tap(Chord {
+                    modifiers: 0,
+                    keys: vec![u::A]
+                }),
                 Step::Release(u::LEFT_SHIFT),
                 Step::Media(MediaKey::Mute),
-                Step::Repeat(3, Chord { modifiers: 0, keys: vec![u::TAB] }),
+                Step::Repeat(
+                    3,
+                    Chord {
+                        modifiers: 0,
+                        keys: vec![u::TAB]
+                    }
+                ),
                 Step::ReleaseAll,
             ]
         );

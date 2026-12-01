@@ -13,11 +13,28 @@ use crate::keys::{self, Usage};
 /// A HID report to deliver to the target, independent of the transport.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HidReport {
-    Keyboard { modifiers: u8, keys: [u8; 6] },
-    MouseAbs { buttons: u8, x: u16, y: u16, wheel: i8 },
-    MouseRel { buttons: u8, dx: i8, dy: i8, wheel: i8 },
-    Media { bitmap: [u8; 3] },
-    Acpi { bits: u8 },
+    Keyboard {
+        modifiers: u8,
+        keys: [u8; 6],
+    },
+    MouseAbs {
+        buttons: u8,
+        x: u16,
+        y: u16,
+        wheel: i8,
+    },
+    MouseRel {
+        buttons: u8,
+        dx: i8,
+        dy: i8,
+        wheel: i8,
+    },
+    Media {
+        bitmap: [u8; 3],
+    },
+    Acpi {
+        bits: u8,
+    },
 }
 
 impl HidReport {
@@ -25,10 +42,18 @@ impl HidReport {
     pub fn to_ch9329(&self, addr: u8) -> Frame {
         match *self {
             HidReport::Keyboard { modifiers, keys } => ch9329::keyboard(addr, modifiers, &keys),
-            HidReport::MouseAbs { buttons, x, y, wheel } => ch9329::mouse_abs(addr, buttons, x, y, wheel),
-            HidReport::MouseRel { buttons, dx, dy, wheel } => {
-                ch9329::mouse_rel(addr, buttons, dx as i32, dy as i32, wheel)
-            }
+            HidReport::MouseAbs {
+                buttons,
+                x,
+                y,
+                wheel,
+            } => ch9329::mouse_abs(addr, buttons, x, y, wheel),
+            HidReport::MouseRel {
+                buttons,
+                dx,
+                dy,
+                wheel,
+            } => ch9329::mouse_rel(addr, buttons, dx as i32, dy as i32, wheel),
             HidReport::Media { bitmap } => ch9329::media(addr, bitmap),
             HidReport::Acpi { bits } => ch9329::acpi(addr, bits),
         }
@@ -62,7 +87,9 @@ impl MouseButton {
 }
 
 /// Mouse positioning mode on the target.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, Default,
+)]
 pub enum MouseMode {
     /// Absolute digitizer-style positioning (0..4095); the target cursor
     /// follows the local pointer exactly. Works on any OS that supports
@@ -90,7 +117,11 @@ pub struct HidState {
 
 impl HidState {
     pub fn new() -> Self {
-        Self { abs_x: 2048, abs_y: 2048, ..Default::default() }
+        Self {
+            abs_x: 2048,
+            abs_y: 2048,
+            ..Default::default()
+        }
     }
 
     pub fn modifiers(&self) -> u8 {
@@ -114,7 +145,10 @@ impl HidState {
     }
 
     fn kb_report(&self) -> HidReport {
-        HidReport::Keyboard { modifiers: self.modifiers, keys: self.keys }
+        HidReport::Keyboard {
+            modifiers: self.modifiers,
+            keys: self.keys,
+        }
     }
 
     /// Press a key by HID usage. Returns a report if the target-visible
@@ -197,11 +231,21 @@ impl HidState {
     }
 
     pub fn abs_report(&self, wheel: i8) -> HidReport {
-        HidReport::MouseAbs { buttons: self.buttons, x: self.abs_x, y: self.abs_y, wheel }
+        HidReport::MouseAbs {
+            buttons: self.buttons,
+            x: self.abs_x,
+            y: self.abs_y,
+            wheel,
+        }
     }
 
     pub fn rel_report(&self, dx: i8, dy: i8, wheel: i8) -> HidReport {
-        HidReport::MouseRel { buttons: self.buttons, dx, dy, wheel }
+        HidReport::MouseRel {
+            buttons: self.buttons,
+            dx,
+            dy,
+            wheel,
+        }
     }
 
     /// Report for the current mouse button state in the given mode.
@@ -233,7 +277,10 @@ impl HidState {
         self.buttons = 0;
         self.media = [0; 3];
         vec![
-            HidReport::Keyboard { modifiers: 0, keys: [0; 6] },
+            HidReport::Keyboard {
+                modifiers: 0,
+                keys: [0; 6],
+            },
             match mode {
                 MouseMode::Absolute => self.abs_report(0),
                 MouseMode::Relative => self.rel_report(0, 0, 0),
@@ -253,11 +300,20 @@ mod tests {
         let mut s = HidState::new();
         assert_eq!(
             s.key_down(u::LEFT_CTRL),
-            Some(HidReport::Keyboard { modifiers: 0x01, keys: [0; 6] })
+            Some(HidReport::Keyboard {
+                modifiers: 0x01,
+                keys: [0; 6]
+            })
         );
         assert_eq!(s.key_down(u::LEFT_CTRL), None, "repeat is not a change");
         let r = s.key_down(u::C).unwrap();
-        assert_eq!(r, HidReport::Keyboard { modifiers: 0x01, keys: [0x06, 0, 0, 0, 0, 0] });
+        assert_eq!(
+            r,
+            HidReport::Keyboard {
+                modifiers: 0x01,
+                keys: [0x06, 0, 0, 0, 0, 0]
+            }
+        );
         s.key_down(u::RIGHT_ALT);
         assert_eq!(s.modifiers(), 0x41);
         s.key_up(u::C);
@@ -283,7 +339,13 @@ mod tests {
         assert_eq!(s.keys(), [u::A, u::B, u::C, u::D, u::E, u::F]);
         // Releasing a reported key promotes the first overflowed key.
         let r = s.key_up(u::A).unwrap();
-        assert_eq!(r, HidReport::Keyboard { modifiers: 0, keys: [u::B, u::C, u::D, u::E, u::F, u::G] });
+        assert_eq!(
+            r,
+            HidReport::Keyboard {
+                modifiers: 0,
+                keys: [u::B, u::C, u::D, u::E, u::F, u::G]
+            }
+        );
         // Releasing an overflowed key produces no report and is forgotten.
         assert_eq!(s.key_up(u::H), None);
         for k in ks {
@@ -302,7 +364,15 @@ mod tests {
         assert_eq!(s.button(MouseButton::Back, true), None, "not representable");
         assert_eq!(s.button(MouseButton::Left, false), Some(0x04));
         s.set_abs(9999, 10);
-        assert_eq!(s.abs_report(0), HidReport::MouseAbs { buttons: 0x04, x: 4095, y: 10, wheel: 0 });
+        assert_eq!(
+            s.abs_report(0),
+            HidReport::MouseAbs {
+                buttons: 0x04,
+                x: 4095,
+                y: 10,
+                wheel: 0
+            }
+        );
     }
 
     #[test]
@@ -313,8 +383,13 @@ mod tests {
         s.button(MouseButton::Right, true);
         s.media_key(0x04, true);
         let reps = s.release_all(MouseMode::Absolute);
-        assert!(reps.contains(&HidReport::Keyboard { modifiers: 0, keys: [0; 6] }));
-        assert!(reps.iter().any(|r| matches!(r, HidReport::MouseAbs { buttons: 0, .. })));
+        assert!(reps.contains(&HidReport::Keyboard {
+            modifiers: 0,
+            keys: [0; 6]
+        }));
+        assert!(reps
+            .iter()
+            .any(|r| matches!(r, HidReport::MouseAbs { buttons: 0, .. })));
         assert!(reps.contains(&HidReport::Media { bitmap: [0; 3] }));
         assert!(!s.any_pressed());
         // Idempotent and still emits reports when nothing is pressed.
@@ -323,7 +398,13 @@ mod tests {
 
     #[test]
     fn encode_reports() {
-        let f = HidReport::MouseRel { buttons: 1, dx: -3, dy: 0, wheel: 0 }.to_ch9329(0);
+        let f = HidReport::MouseRel {
+            buttons: 1,
+            dx: -3,
+            dy: 0,
+            wheel: 0,
+        }
+        .to_ch9329(0);
         assert_eq!(f.data(), &[0x01, 0x01, 0xFD, 0x00, 0x00]);
         let f = HidReport::Acpi { bits: 0xFF }.to_ch9329(0);
         assert_eq!(f.data(), &[0x01, 0x07]);

@@ -38,7 +38,12 @@ pub struct VideoRequest {
 
 impl Default for VideoRequest {
     fn default() -> Self {
-        Self { device: None, explicit: false, mode: ModeRequest::default(), detect_no_signal: true }
+        Self {
+            device: None,
+            explicit: false,
+            mode: ModeRequest::default(),
+            detect_no_signal: true,
+        }
     }
 }
 
@@ -111,7 +116,10 @@ struct Slot<T> {
 
 impl<T> Slot<T> {
     fn new() -> Self {
-        Self { v: Mutex::new(None), cv: Condvar::new() }
+        Self {
+            v: Mutex::new(None),
+            cv: Condvar::new(),
+        }
     }
     /// Replace the content; returns true if an unconsumed value was dropped.
     fn put(&self, t: T) -> Option<T> {
@@ -154,7 +162,7 @@ impl Shared {
     }
     fn recycle(&self, mut b: Vec<u8>) {
         let mut p = self.pool.lock();
-        if p.len() < 6 {
+        if p.len() < 3 {
             b.clear();
             p.push(b);
         }
@@ -212,7 +220,11 @@ impl VideoService {
             .name("video-decode".into())
             .spawn(move || decode_loop(s2))
             .expect("spawn decode thread");
-        Self { tx, shared, threads: vec![cap, dec] }
+        Self {
+            tx,
+            shared,
+            threads: vec![cap, dec],
+        }
     }
 
     /// Take the newest frame, if a new one arrived since the last call.
@@ -251,7 +263,9 @@ impl VideoService {
 
     pub fn shutdown(&mut self) {
         let _ = self.tx.send(Ctl::Shutdown);
-        self.shared.alive.store(false, std::sync::atomic::Ordering::SeqCst);
+        self.shared
+            .alive
+            .store(false, std::sync::atomic::Ordering::SeqCst);
         self.shared.jpeg_in.cv.notify_all();
         for t in self.threads.drain(..) {
             let _ = t.join();
@@ -279,13 +293,19 @@ fn stop_recorder(shared: &Arc<Shared>) {
 fn decode_loop(shared: Arc<Shared>) {
     let mut avg_ms = 0.0f32;
     while shared.alive.load(std::sync::atomic::Ordering::SeqCst) {
-        let Some(c) = shared.jpeg_in.wait_take(Duration::from_millis(100)) else { continue };
+        let Some(c) = shared.jpeg_in.wait_take(Duration::from_millis(100)) else {
+            continue;
+        };
         let t = Instant::now();
         let mut out = shared.buffer();
         match crate::decode::decode_rgba(&c.data, &mut out) {
             Ok((w, h)) => {
                 let ms = t.elapsed().as_secs_f32() * 1000.0;
-                avg_ms = if avg_ms == 0.0 { ms } else { avg_ms * 0.9 + ms * 0.1 };
+                avg_ms = if avg_ms == 0.0 {
+                    ms
+                } else {
+                    avg_ms * 0.9 + ms * 0.1
+                };
                 shared.status.lock().stats.decode_ms = avg_ms;
                 shared.publish(VideoFrame {
                     format: GpuFormat::Rgba,
@@ -322,11 +342,19 @@ struct CaptureLoop {
     last_frame: Instant,
     fps_window: (Instant, u32),
     nosignal_check: Instant,
+    /// Devices that reported "busy" (used by another app or session), and
+    /// until when automatic selection skips them.
+    busy: std::collections::HashMap<String, Instant>,
     shutdown: bool,
 }
 
 impl CaptureLoop {
-    fn new(shared: Arc<Shared>, rx: Receiver<Ctl>, req: VideoRequest, mock: Option<SceneFn>) -> Self {
+    fn new(
+        shared: Arc<Shared>,
+        rx: Receiver<Ctl>,
+        req: VideoRequest,
+        mock: Option<SceneFn>,
+    ) -> Self {
         Self {
             shared,
             rx,
@@ -340,6 +368,7 @@ impl CaptureLoop {
             last_frame: Instant::now(),
             fps_window: (Instant::now(), 0),
             nosignal_check: Instant::now(),
+            busy: std::collections::HashMap::new(),
             shutdown: false,
         }
     }
@@ -397,7 +426,14 @@ impl CaptureLoop {
                 }
                 Ctl::StartRecording(path) => self.start_recording(path),
                 Ctl::StopRecording => {
-                    let files = self.shared.status.lock().recording.as_ref().map(|r| r.files.clone()).unwrap_or_default();
+                    let files = self
+                        .shared
+                        .status
+                        .lock()
+                        .recording
+                        .as_ref()
+                        .map(|r| r.files.clone())
+                        .unwrap_or_default();
                     stop_recorder(&self.shared);
                     self.shared.set_status(|s| {
                         s.recording = None;
@@ -423,6 +459,8 @@ impl CaptureLoop {
         }
         self.next_scan = Instant::now() + Duration::from_secs(2);
         let devices = self.devices();
+        let now = Instant::now();
+        self.busy.retain(|_, until| *until > now);
         if self.shared.status.lock().devices != devices {
             let d2 = devices.clone();
             self.shared.set_status(|s| s.devices = d2);
@@ -434,13 +472,21 @@ impl CaptureLoop {
                 if self.req.explicit {
                     None
                 } else {
-                    devices.iter().find(|d| d.capture_likelihood() >= 60).cloned()
+                    devices
+                        .iter()
+                        .find(|d| d.capture_likelihood() >= 60 && !self.busy.contains_key(&d.id))
+                        .cloned()
                 }
             }),
-            None => devices.iter().find(|d| d.capture_likelihood() >= 60).cloned(),
+            // Skip cards another session is using, so a second window picks
+            // the second capture card.
+            None => devices
+                .iter()
+                .find(|d| d.capture_likelihood() >= 60 && !self.busy.contains_key(&d.id))
+                .cloned(),
         };
         let Some(dev) = pick else {
-            let msg_state = if devices.is_empty() { VideoState::Searching } else { VideoState::Searching };
+            let msg_state = VideoState::Searching;
             self.shared.set_status(|s| {
                 s.state = msg_state;
                 s.device = None;
@@ -465,10 +511,15 @@ impl CaptureLoop {
             s.state = VideoState::Opening(dev.name.clone());
             s.device = Some(dev.clone());
         });
-        let modes = if dev.id == MOCK_ID { Ok(crate::mock::modes()) } else { backend::list_modes(&dev) };
+        let modes = if dev.id == MOCK_ID {
+            Ok(crate::mock::modes())
+        } else {
+            backend::list_modes(&dev)
+        };
         let result = modes.and_then(|modes| {
-            let mode = select_mode(&modes, &self.req.mode)
-                .ok_or_else(|| CaptureError::Unsupported("the device offers no supported video format".into()))?;
+            let mode = select_mode(&modes, &self.req.mode).ok_or_else(|| {
+                CaptureError::Unsupported("the device offers no supported video format".into())
+            })?;
             let m2 = modes.clone();
             self.shared.set_status(|s| s.modes = m2);
             log::info!("opening {} ({}) as {mode}", dev.name, dev.id);
@@ -494,9 +545,16 @@ impl CaptureLoop {
             }
             Err(e) => {
                 log::warn!("cannot open {}: {e}", dev.name);
+                if matches!(e, CaptureError::Busy) {
+                    self.busy
+                        .insert(dev.id.clone(), Instant::now() + Duration::from_secs(15));
+                }
                 let state = match &e {
                     CaptureError::Permission(m) => VideoState::PermissionNeeded(m.clone()),
-                    CaptureError::Busy => VideoState::Error(format!("{} is in use by another application.", dev.name)),
+                    CaptureError::Busy => VideoState::Error(format!(
+                        "{} is in use by another application or session.",
+                        dev.name
+                    )),
                     other => VideoState::Error(format!("Cannot open {}: {other}", dev.name)),
                 };
                 self.shared.set_status(|s| s.state = state);
@@ -579,12 +637,17 @@ impl CaptureLoop {
         // Recording hook (MJPEG is passed through untouched).
         if let Some(r) = self.shared.recording.lock().as_ref() {
             if mode.format == PixelFormat::Mjpeg {
-                let _ = r.tx.try_send(RecMsg::Jpeg(buf.clone(), now, mode.width, mode.height));
+                let _ =
+                    r.tx.try_send(RecMsg::Jpeg(buf.clone(), now, mode.width, mode.height));
             }
         }
         let gpu = match mode.format {
             PixelFormat::Mjpeg => {
-                let c = Compressed { data: buf, at: now, seq: self.seq };
+                let c = Compressed {
+                    data: buf,
+                    at: now,
+                    seq: self.seq,
+                };
                 if let Some(old) = self.shared.jpeg_in.put(c) {
                     self.shared.status.lock().stats.dropped += 1;
                     self.shared.recycle(old.data);
@@ -634,11 +697,15 @@ impl CaptureLoop {
         };
         if let Some(r) = self.shared.recording.lock().as_ref() {
             if !r.tx.is_full() {
-                let copy = VideoFrame { data: frame.data.clone(), ..frame_meta(&frame) };
+                let copy = VideoFrame {
+                    data: frame.data.clone(),
+                    ..frame_meta(&frame)
+                };
                 let _ = r.tx.try_send(RecMsg::Raw(copy));
             }
         }
-        if self.req.detect_no_signal && self.nosignal_check.elapsed() > Duration::from_millis(1000) {
+        if self.req.detect_no_signal && self.nosignal_check.elapsed() > Duration::from_millis(1000)
+        {
             self.nosignal_check = Instant::now();
             self.update_no_signal(crate::nosignal::is_no_signal_pattern(&frame));
         }
@@ -647,7 +714,8 @@ impl CaptureLoop {
 
     /// For MJPEG the check runs on the renderer's copy via `check_frame`.
     fn check_no_signal_later(&mut self) {
-        if self.req.detect_no_signal && self.nosignal_check.elapsed() > Duration::from_millis(1000) {
+        if self.req.detect_no_signal && self.nosignal_check.elapsed() > Duration::from_millis(1000)
+        {
             self.nosignal_check = Instant::now();
             let ns = {
                 let g = self.shared.out.v.lock();
@@ -662,8 +730,12 @@ impl CaptureLoop {
     fn update_no_signal(&self, no_signal: bool) {
         let state = self.shared.status.lock().state.clone();
         match (no_signal, state) {
-            (true, VideoState::Streaming) => self.shared.set_status(|s| s.state = VideoState::NoSignal),
-            (false, VideoState::NoSignal) => self.shared.set_status(|s| s.state = VideoState::Streaming),
+            (true, VideoState::Streaming) => {
+                self.shared.set_status(|s| s.state = VideoState::NoSignal)
+            }
+            (false, VideoState::NoSignal) => {
+                self.shared.set_status(|s| s.state = VideoState::Streaming)
+            }
             _ => {}
         }
     }
@@ -671,14 +743,16 @@ impl CaptureLoop {
     fn start_recording(&mut self, path: PathBuf) {
         stop_recorder(&self.shared);
         let Some(mode) = self.stream.as_ref().map(|s| s.mode()) else {
-            self.shared.set_status(|s| s.notice = Some("No video to record.".into()));
+            self.shared
+                .set_status(|s| s.notice = Some("No video to record.".into()));
             return;
         };
         let (w, h) = (mode.width, mode.height);
         let rec = match Recording::start(path, w, h, mode.fps) {
             Ok(r) => r,
             Err(e) => {
-                self.shared.set_status(|s| s.notice = Some(format!("Cannot start recording: {e}")));
+                self.shared
+                    .set_status(|s| s.notice = Some(format!("Cannot start recording: {e}")));
                 return;
             }
         };
@@ -688,8 +762,12 @@ impl CaptureLoop {
             .name("video-record".into())
             .spawn(move || recorder_loop(rec, rx, shared))
             .expect("spawn recorder");
-        *self.shared.recording.lock() = Some(RecorderHandle { tx, thread: Some(thread) });
-        self.shared.set_status(|s| s.recording = Some(RecordingInfo::default()));
+        *self.shared.recording.lock() = Some(RecorderHandle {
+            tx,
+            thread: Some(thread),
+        });
+        self.shared
+            .set_status(|s| s.recording = Some(RecordingInfo::default()));
     }
 }
 
@@ -721,7 +799,8 @@ fn recorder_loop(mut rec: Recording, rx: Receiver<RecMsg>, shared: Arc<Shared>) 
             RecMsg::Raw(f) => {
                 if rec.matches(f.width, f.height) {
                     let rgb = f.to_rgb();
-                    crate::record::encode_jpeg(&rgb, f.width, f.height, 80).and_then(|j| rec.push(&j, f.captured_at))
+                    crate::record::encode_jpeg(&rgb, f.width, f.height, 80)
+                        .and_then(|j| rec.push(&j, f.captured_at))
                 } else {
                     Ok(())
                 }
@@ -753,7 +832,13 @@ fn recorder_loop(mut rec: Recording, rx: Receiver<RecMsg>, shared: Arc<Shared>) 
     if let Some(e) = error {
         shared.set_status(|s| {
             s.recording = None;
-            s.notice = Some(format!("Recording stopped: {e}. Saved: {}", files.first().map(|p| p.display().to_string()).unwrap_or_default()));
+            s.notice = Some(format!(
+                "Recording stopped: {e}. Saved: {}",
+                files
+                    .first()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default()
+            ));
         });
     }
 }
@@ -775,7 +860,10 @@ mod tests {
     }
 
     fn scene() -> SceneFn {
-        Arc::new(|| SimScene { cursor: (0.5, 0.5), ..Default::default() })
+        Arc::new(|| SimScene {
+            cursor: (0.5, 0.5),
+            ..Default::default()
+        })
     }
 
     #[test]
@@ -783,11 +871,18 @@ mod tests {
         let req = VideoRequest {
             device: Some(backend::mock_device()),
             explicit: true,
-            mode: ModeRequest { width: Some(640), height: Some(480), fps: Some(60), ..Default::default() },
+            mode: ModeRequest {
+                width: Some(640),
+                height: Some(480),
+                fps: Some(60),
+                ..Default::default()
+            },
             detect_no_signal: true,
         };
         let svc = VideoService::spawn(req, Some(scene()), Arc::new(|| {}));
-        wait_for(&svc, "streaming", |s| s.state == VideoState::Streaming && s.stats.frames > 5);
+        wait_for(&svc, "streaming", |s| {
+            s.state == VideoState::Streaming && s.stats.frames > 5
+        });
         let t = Instant::now();
         let mut got = None;
         while got.is_none() && t.elapsed() < Duration::from_secs(5) {
@@ -808,11 +903,19 @@ mod tests {
     fn mock_yuyv_and_no_signal_detection() {
         let ns = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let ns2 = ns.clone();
-        let scene: SceneFn = Arc::new(move || SimScene { no_signal: ns2.load(std::sync::atomic::Ordering::SeqCst), ..Default::default() });
+        let scene: SceneFn = Arc::new(move || SimScene {
+            no_signal: ns2.load(std::sync::atomic::Ordering::SeqCst),
+            ..Default::default()
+        });
         let req = VideoRequest {
             device: Some(backend::mock_device()),
             explicit: true,
-            mode: ModeRequest { width: Some(640), height: Some(480), fps: None, format: kvm_core::settings::FormatPreference::Yuyv },
+            mode: ModeRequest {
+                width: Some(640),
+                height: Some(480),
+                fps: None,
+                format: kvm_core::settings::FormatPreference::Yuyv,
+            },
             detect_no_signal: true,
         };
         let svc = VideoService::spawn(req, Some(scene), Arc::new(|| {}));
@@ -830,13 +933,20 @@ mod tests {
         let req = VideoRequest {
             device: Some(backend::mock_device()),
             explicit: true,
-            mode: ModeRequest { width: Some(640), height: Some(480), fps: Some(30), ..Default::default() },
+            mode: ModeRequest {
+                width: Some(640),
+                height: Some(480),
+                fps: Some(30),
+                ..Default::default()
+            },
             detect_no_signal: false,
         };
         let svc = VideoService::spawn(req, Some(scene()), Arc::new(|| {}));
         wait_for(&svc, "streaming", |s| s.state == VideoState::Streaming);
         svc.start_recording(path.clone());
-        wait_for(&svc, "recording", |s| s.recording.as_ref().is_some_and(|r| r.frames >= 10));
+        wait_for(&svc, "recording", |s| {
+            s.recording.as_ref().is_some_and(|r| r.frames >= 10)
+        });
         svc.stop_recording();
         wait_for(&svc, "stopped", |s| s.recording.is_none());
         let data = std::fs::read(&path).unwrap();
@@ -846,12 +956,18 @@ mod tests {
 
     #[test]
     fn stop_and_restart() {
-        let req = VideoRequest { device: Some(backend::mock_device()), explicit: true, ..Default::default() };
+        let req = VideoRequest {
+            device: Some(backend::mock_device()),
+            explicit: true,
+            ..Default::default()
+        };
         let svc = VideoService::spawn(req.clone(), Some(scene()), Arc::new(|| {}));
         wait_for(&svc, "streaming", |s| s.state == VideoState::Streaming);
         svc.stop();
         wait_for(&svc, "stopped", |s| s.state == VideoState::Stopped);
         svc.request(req);
-        wait_for(&svc, "restart", |s| s.state == VideoState::Streaming && s.open_serial >= 2);
+        wait_for(&svc, "restart", |s| {
+            s.state == VideoState::Streaming && s.open_serial >= 2
+        });
     }
 }

@@ -45,8 +45,11 @@ pub fn to_rgb(format: GpuFormat, w: u32, h: u32, data: &[u8], bt709: bool) -> Ve
                 let src = &data[(row * w * 2).min(data.len())..((row + 1) * w * 2).min(data.len())];
                 let dst = &mut out[row * w * 3..(row + 1) * w * 3];
                 for (px, quad) in src.chunks_exact(4).enumerate() {
-                    let (y0, u, y1, v) =
-                        if uyvy { (quad[1], quad[0], quad[3], quad[2]) } else { (quad[0], quad[1], quad[2], quad[3]) };
+                    let (y0, u, y1, v) = if uyvy {
+                        (quad[1], quad[0], quad[3], quad[2])
+                    } else {
+                        (quad[0], quad[1], quad[2], quad[3])
+                    };
                     let a = yuv_to_rgb(y0, u, v, bt709);
                     let b = yuv_to_rgb(y1, u, v, bt709);
                     let o = px * 6;

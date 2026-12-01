@@ -47,14 +47,22 @@ pub fn list_ports() -> Vec<SerialPortDesc> {
                 _ => None,
             };
             let location = usb_location(&p.port_name);
-            SerialPortDesc { path: p.port_name, usb, location }
+            SerialPortDesc {
+                path: p.port_name,
+                usb,
+                location,
+            }
         })
         .collect();
     // Linux lists every legacy 8250 port (/dev/ttyS0..31); hide non-USB
     // ttyS entries, they are never a KVM cable and clutter the menu.
     #[cfg(target_os = "linux")]
     out.retain(|p| p.usb.is_some() || !p.path.starts_with("/dev/ttyS"));
-    out.sort_by(|a, b| b.kvm_likelihood().cmp(&a.kvm_likelihood()).then(a.path.cmp(&b.path)));
+    out.sort_by(|a, b| {
+        b.kvm_likelihood()
+            .cmp(&a.kvm_likelihood())
+            .then(a.path.cmp(&b.path))
+    });
     out
 }
 
@@ -67,7 +75,11 @@ fn usb_location(path: &str) -> Option<String> {
     // .../usb3/3-1/3-1.4/3-1.4:1.0/ttyUSB0  -> pick the last "N-N.N" component
     dev.ancestors()
         .filter_map(|p| p.file_name()?.to_str().map(str::to_string))
-        .find(|c| c.contains('-') && !c.contains(':') && c.chars().next().is_some_and(|ch| ch.is_ascii_digit()))
+        .find(|c| {
+            c.contains('-')
+                && !c.contains(':')
+                && c.chars().next().is_some_and(|ch| ch.is_ascii_digit())
+        })
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -140,7 +152,11 @@ pub fn probe(t: &mut dyn Transport, addr: u8) -> std::io::Result<Option<ChipInfo
 }
 
 /// Probe at each candidate baud rate. Returns the working rate.
-pub fn detect_baud(t: &mut dyn Transport, addr: u8, bauds: &[u32]) -> std::io::Result<Option<(u32, ChipInfo)>> {
+pub fn detect_baud(
+    t: &mut dyn Transport,
+    addr: u8,
+    bauds: &[u32],
+) -> std::io::Result<Option<(u32, ChipInfo)>> {
     for &b in bauds {
         if t.baud() != b {
             t.set_baud(b)?;
@@ -174,10 +190,18 @@ mod tests {
 
     #[test]
     fn probe_and_baud_detection_against_simulator() {
-        let h = MockHandle::new(MockConfig { chip_baud: 115_200, ..Default::default() });
+        let h = MockHandle::new(MockConfig {
+            chip_baud: 115_200,
+            ..Default::default()
+        });
         let mut t = h.transport(9600);
-        assert!(probe(&mut t, 0).unwrap().is_none(), "wrong baud must not answer");
-        let (b, info) = detect_baud(&mut t, 0, &baud_candidates(9600, true)).unwrap().unwrap();
+        assert!(
+            probe(&mut t, 0).unwrap().is_none(),
+            "wrong baud must not answer"
+        );
+        let (b, info) = detect_baud(&mut t, 0, &baud_candidates(9600, true))
+            .unwrap()
+            .unwrap();
         assert_eq!(b, 115_200);
         assert!(info.target_connected);
         assert_eq!(info.version_string(), "V1.0");
@@ -187,7 +211,10 @@ mod tests {
 
     #[test]
     fn powered_off_chip_times_out() {
-        let h = MockHandle::new(MockConfig { powered: false, ..Default::default() });
+        let h = MockHandle::new(MockConfig {
+            powered: false,
+            ..Default::default()
+        });
         let mut t = h.transport(9600);
         assert!(probe(&mut t, 0).unwrap().is_none());
     }

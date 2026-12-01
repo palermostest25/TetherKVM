@@ -43,7 +43,11 @@ pub struct SerialDeviceRef {
 
 impl From<&SerialPortDesc> for SerialDeviceRef {
     fn from(d: &SerialPortDesc) -> Self {
-        Self { path: d.path.clone(), usb: d.usb.clone(), location: d.location.clone() }
+        Self {
+            path: d.path.clone(),
+            usb: d.usb.clone(),
+            location: d.location.clone(),
+        }
     }
 }
 
@@ -75,7 +79,8 @@ impl SerialPortDesc {
     /// UARTs) but can still be selected manually.
     pub fn kvm_likelihood(&self) -> u32 {
         let lower = self.path.to_ascii_lowercase();
-        if lower.contains("bluetooth") || lower.contains("debug-console") || lower.contains("wlan") {
+        if lower.contains("bluetooth") || lower.contains("debug-console") || lower.contains("wlan")
+        {
             return 0;
         }
         match &self.usb {
@@ -92,7 +97,10 @@ impl SerialPortDesc {
     }
 
     pub fn display_name(&self) -> String {
-        let bridge = self.usb.as_ref().and_then(|u| known_uart_bridge(u.vid, u.pid));
+        let bridge = self
+            .usb
+            .as_ref()
+            .and_then(|u| known_uart_bridge(u.vid, u.pid));
         let product = self.usb.as_ref().and_then(|u| u.product.clone());
         match (bridge, product) {
             (Some(b), _) => format!("{} ({b})", self.path),
@@ -143,7 +151,10 @@ pub fn paths_equivalent(a: &str, b: &str) -> bool {
 }
 
 /// Pick the best match for a remembered device among discovered ports.
-pub fn best_match<'a>(r: &SerialDeviceRef, ports: &'a [SerialPortDesc]) -> Option<&'a SerialPortDesc> {
+pub fn best_match<'a>(
+    r: &SerialDeviceRef,
+    ports: &'a [SerialPortDesc],
+) -> Option<&'a SerialPortDesc> {
     ports
         .iter()
         .map(|p| (r.match_score(p), p))
@@ -193,12 +204,32 @@ impl VideoDeviceRef {
         }
         let n = self.name.to_ascii_lowercase();
         let positive = [
-            "capture", "hdmi", "ms2109", "ms2130", "usb video", "usb3. 0 capture", "cam link",
-            "uvc", "video grabber", "macrosilicon", "usb3.0 hd", "hd video",
+            "capture",
+            "hdmi",
+            "ms2109",
+            "ms2130",
+            "usb video",
+            "usb3. 0 capture",
+            "cam link",
+            "uvc",
+            "video grabber",
+            "macrosilicon",
+            "usb3.0 hd",
+            "hd video",
         ];
         let negative = [
-            "facetime", "integrated", "webcam", "camera", "virtual", "obs ", "ir camera",
-            "front", "rear", "continuity", "desk view", "snap camera",
+            "facetime",
+            "integrated",
+            "webcam",
+            "camera",
+            "virtual",
+            "obs ",
+            "ir camera",
+            "front",
+            "rear",
+            "continuity",
+            "desk view",
+            "snap camera",
         ];
         if negative.iter().any(|w| n.contains(w)) {
             return 5;
@@ -233,7 +264,10 @@ impl VideoDeviceRef {
     }
 }
 
-pub fn best_video_match<'a>(r: &VideoDeviceRef, devs: &'a [VideoDeviceRef]) -> Option<&'a VideoDeviceRef> {
+pub fn best_video_match<'a>(
+    r: &VideoDeviceRef,
+    devs: &'a [VideoDeviceRef],
+) -> Option<&'a VideoDeviceRef> {
     devs.iter()
         .map(|d| (r.match_score(d), d))
         .filter(|(s, _)| *s > 0)
@@ -264,7 +298,11 @@ mod tests {
         let chosen = ch340("/dev/ttyUSB0", None, Some("1-2"));
         let r = SerialDeviceRef::from(&chosen);
         let ports = vec![
-            SerialPortDesc { path: "/dev/ttyS0".into(), usb: None, location: None },
+            SerialPortDesc {
+                path: "/dev/ttyS0".into(),
+                usb: None,
+                location: None,
+            },
             ch340("/dev/ttyUSB1", None, Some("1-2")),
         ];
         assert_eq!(best_match(&r, &ports).unwrap().path, "/dev/ttyUSB1");
@@ -273,8 +311,14 @@ mod tests {
     #[test]
     fn identical_adapters_disambiguated_by_location_then_path() {
         let r = SerialDeviceRef::from(&ch340("/dev/ttyUSB1", None, Some("1-3")));
-        let ports = vec![ch340("/dev/ttyUSB0", None, Some("1-2")), ch340("/dev/ttyUSB1", None, Some("1-3"))];
-        assert_eq!(best_match(&r, &ports).unwrap().location.as_deref(), Some("1-3"));
+        let ports = vec![
+            ch340("/dev/ttyUSB0", None, Some("1-2")),
+            ch340("/dev/ttyUSB1", None, Some("1-3")),
+        ];
+        assert_eq!(
+            best_match(&r, &ports).unwrap().location.as_deref(),
+            Some("1-3")
+        );
         let r = SerialDeviceRef::from(&ch340("COM5", None, None));
         let ports = vec![ch340("COM4", None, None), ch340("COM5", None, None)];
         assert_eq!(best_match(&r, &ports).unwrap().path, "COM5");
@@ -283,7 +327,10 @@ mod tests {
     #[test]
     fn serial_numbers_are_authoritative() {
         let r = SerialDeviceRef::from(&ch340("COM3", Some("A1"), None));
-        let ports = vec![ch340("COM3", Some("B2"), None), ch340("COM9", Some("A1"), None)];
+        let ports = vec![
+            ch340("COM3", Some("B2"), None),
+            ch340("COM9", Some("A1"), None),
+        ];
         assert_eq!(best_match(&r, &ports).unwrap().path, "COM9");
         let ports = vec![ch340("COM3", Some("B2"), None)];
         assert!(best_match(&r, &ports).is_none());
@@ -291,34 +338,83 @@ mod tests {
 
     #[test]
     fn macos_tty_cu_equivalence() {
-        assert!(paths_equivalent("/dev/tty.usbserial-1410", "/dev/cu.usbserial-1410"));
-        let r = SerialDeviceRef { path: "/dev/tty.usbserial-1410".into(), usb: None, location: None };
-        let p = SerialPortDesc { path: "/dev/cu.usbserial-1410".into(), usb: None, location: None };
+        assert!(paths_equivalent(
+            "/dev/tty.usbserial-1410",
+            "/dev/cu.usbserial-1410"
+        ));
+        let r = SerialDeviceRef {
+            path: "/dev/tty.usbserial-1410".into(),
+            usb: None,
+            location: None,
+        };
+        let p = SerialPortDesc {
+            path: "/dev/cu.usbserial-1410".into(),
+            usb: None,
+            location: None,
+        };
         assert!(r.match_score(&p) > 0);
     }
 
     #[test]
     fn likelihood_ranking() {
         assert!(ch340("x", None, None).kvm_likelihood() > 80);
-        let bt = SerialPortDesc { path: "/dev/cu.Bluetooth-Incoming-Port".into(), usb: None, location: None };
+        let bt = SerialPortDesc {
+            path: "/dev/cu.Bluetooth-Incoming-Port".into(),
+            usb: None,
+            location: None,
+        };
         assert_eq!(bt.kvm_likelihood(), 0);
-        let cam = VideoDeviceRef { name: "FaceTime HD Camera".into(), ..Default::default() };
-        let cap = VideoDeviceRef { name: "USB Video".into(), vid: Some(0x534D), pid: Some(0x2109), ..Default::default() };
-        let generic = VideoDeviceRef { name: "USB3.0 HD Video Capture".into(), ..Default::default() };
+        let cam = VideoDeviceRef {
+            name: "FaceTime HD Camera".into(),
+            ..Default::default()
+        };
+        let cap = VideoDeviceRef {
+            name: "USB Video".into(),
+            vid: Some(0x534D),
+            pid: Some(0x2109),
+            ..Default::default()
+        };
+        let generic = VideoDeviceRef {
+            name: "USB3.0 HD Video Capture".into(),
+            ..Default::default()
+        };
         assert!(cap.capture_likelihood() > generic.capture_likelihood());
         assert!(generic.capture_likelihood() > cam.capture_likelihood());
     }
 
     #[test]
     fn video_matching() {
-        let r = VideoDeviceRef { id: "/dev/video0".into(), name: "USB Video".into(), vid: Some(0x534D), pid: Some(0x2109), bus: Some("usb-1".into()) };
-        let moved = VideoDeviceRef { id: "/dev/video2".into(), ..r.clone() };
-        let other = VideoDeviceRef { id: "/dev/video0".into(), name: "Webcam".into(), vid: Some(0x046D), pid: Some(0x0825), bus: None };
+        let r = VideoDeviceRef {
+            id: "/dev/video0".into(),
+            name: "USB Video".into(),
+            vid: Some(0x534D),
+            pid: Some(0x2109),
+            bus: Some("usb-1".into()),
+        };
+        let moved = VideoDeviceRef {
+            id: "/dev/video2".into(),
+            ..r.clone()
+        };
+        let other = VideoDeviceRef {
+            id: "/dev/video0".into(),
+            name: "Webcam".into(),
+            vid: Some(0x046D),
+            pid: Some(0x0825),
+            bus: None,
+        };
         let devs = vec![other, moved.clone()];
         assert_eq!(best_video_match(&r, &devs), Some(&moved));
         // Name-only backends (macOS/Windows without VID/PID) still match.
-        let r2 = VideoDeviceRef { id: "x".into(), name: "USB Video".into(), ..Default::default() };
-        let d2 = VideoDeviceRef { id: "y".into(), name: "USB Video".into(), ..Default::default() };
+        let r2 = VideoDeviceRef {
+            id: "x".into(),
+            name: "USB Video".into(),
+            ..Default::default()
+        };
+        let d2 = VideoDeviceRef {
+            id: "y".into(),
+            name: "USB Video".into(),
+            ..Default::default()
+        };
         assert!(r2.match_score(&d2) > 0);
     }
 }

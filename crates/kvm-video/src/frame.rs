@@ -63,7 +63,11 @@ pub struct Mode {
 impl fmt::Display for Mode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.fps > 0 {
-            write!(f, "{}×{} @ {} fps {}", self.width, self.height, self.fps, self.format)
+            write!(
+                f,
+                "{}×{} @ {} fps {}",
+                self.width, self.height, self.fps, self.format
+            )
         } else {
             write!(f, "{}×{} {}", self.width, self.height, self.format)
         }
@@ -100,6 +104,10 @@ impl VideoFrame {
 
 impl fmt::Debug for VideoFrame {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "VideoFrame({:?} {}x{} #{})", self.format, self.width, self.height, self.seq)
+        write!(
+            f,
+            "VideoFrame({:?} {}x{} #{})",
+            self.format, self.width, self.height, self.seq
+        )
     }
 }

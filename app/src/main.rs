@@ -3,7 +3,10 @@
 //! Combines an HDMI capture card (UVC) for video with a CH9329 UART-to-HID
 //! controller for keyboard and mouse. No browser, no web server, no network.
 
-#![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
+#![cfg_attr(
+    all(not(debug_assertions), target_os = "windows"),
+    windows_subsystem = "windows"
+)]
 
 mod app;
 mod gfx;
@@ -60,12 +63,20 @@ fn parse_args() -> Result<Args, String> {
         match arg.as_str() {
             "--demo" => a.demo = true,
             "--session" => a.session = Some(it.next().ok_or("--session needs a name")?),
-            "--settings" => a.settings_path = Some(it.next().ok_or("--settings needs a path")?.into()),
+            "--settings" => {
+                a.settings_path = Some(it.next().ok_or("--settings needs a path")?.into())
+            }
             "--reset-settings" => a.reset_settings = true,
             "--log" => a.log_level = Some(it.next().ok_or("--log needs a level")?),
-            "--demo-report" => a.demo_report = Some(it.next().ok_or("--demo-report needs a path")?.into()),
+            "--demo-report" => {
+                a.demo_report = Some(it.next().ok_or("--demo-report needs a path")?.into())
+            }
             "--exit-after" => {
-                a.exit_after = Some(it.next().and_then(|s| s.parse().ok()).ok_or("--exit-after needs seconds")?)
+                a.exit_after = Some(
+                    it.next()
+                        .and_then(|s| s.parse().ok())
+                        .ok_or("--exit-after needs seconds")?,
+                )
             }
             "--list-devices" => {
                 list_devices();
@@ -90,8 +101,16 @@ fn parse_args() -> Result<Args, String> {
 fn list_devices() {
     println!("Serial ports:");
     for p in kvm_hid::discovery::list_ports() {
-        let ids = p.usb.as_ref().map(|u| format!(" [{:04x}:{:04x}]", u.vid, u.pid)).unwrap_or_default();
-        println!("  {}{ids}  likelihood={}", p.display_name(), p.kvm_likelihood());
+        let ids = p
+            .usb
+            .as_ref()
+            .map(|u| format!(" [{:04x}:{:04x}]", u.vid, u.pid))
+            .unwrap_or_default();
+        println!(
+            "  {}{ids}  likelihood={}",
+            p.display_name(),
+            p.kvm_likelihood()
+        );
     }
     println!("Capture devices:");
     for d in kvm_video::backend::list_devices() {
@@ -113,6 +132,16 @@ pub fn project_dirs() -> Option<directories::ProjectDirs> {
 }
 
 fn main() {
+    #[cfg(windows)]
+    if std::env::args().len() > 1 {
+        // Release builds use the GUI subsystem; attach to the launching
+        // console so --help/--list-devices output is visible.
+        unsafe {
+            windows_sys::Win32::System::Console::AttachConsole(
+                windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS,
+            )
+        };
+    }
     let args = match parse_args() {
         Ok(a) => a,
         Err(e) => {
@@ -121,7 +150,11 @@ fn main() {
         }
     };
     logger::init(args.log_level.as_deref());
-    log::info!("{APP_NAME} {VERSION} starting ({} {})", std::env::consts::OS, std::env::consts::ARCH);
+    log::info!(
+        "{APP_NAME} {VERSION} starting ({} {})",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
     if let Err(e) = app::run(args) {
         log::error!("{e}");
         eprintln!("{APP_NAME}: {e}");

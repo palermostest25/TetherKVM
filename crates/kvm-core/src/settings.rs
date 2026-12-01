@@ -118,7 +118,13 @@ pub struct HidSettings {
 
 impl Default for HidSettings {
     fn default() -> Self {
-        Self { device: None, baud: 9600, auto_baud: true, address: 0, auto_connect: true }
+        Self {
+            device: None,
+            baud: 9600,
+            auto_baud: true,
+            address: 0,
+            auto_connect: true,
+        }
     }
 }
 
@@ -207,7 +213,13 @@ pub struct AudioSettings {
 
 impl Default for AudioSettings {
     fn default() -> Self {
-        Self { enabled: false, input: None, output: None, volume: 1.0, muted: false }
+        Self {
+            enabled: false,
+            input: None,
+            output: None,
+            volume: 1.0,
+            muted: false,
+        }
     }
 }
 
@@ -234,7 +246,11 @@ pub struct WindowSettings {
 
 impl Default for WindowSettings {
     fn default() -> Self {
-        Self { width: 1280, height: 800, maximized: false }
+        Self {
+            width: 1280,
+            height: 800,
+            maximized: false,
+        }
     }
 }
 
@@ -312,9 +328,10 @@ impl Settings {
 
     pub fn load(path: &Path) -> Loaded {
         match std::fs::read_to_string(path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                Loaded { settings: Settings::default(), warning: None }
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Loaded {
+                settings: Settings::default(),
+                warning: None,
+            },
             Err(e) => Loaded {
                 settings: Settings::default(),
                 warning: Some(format!("Could not read settings ({e}); using defaults.")),
@@ -322,7 +339,10 @@ impl Settings {
             Ok(text) => match toml::from_str::<Settings>(&text) {
                 Ok(mut s) => {
                     s.sanitize();
-                    Loaded { settings: s, warning: None }
+                    Loaded {
+                        settings: s,
+                        warning: None,
+                    }
                 }
                 Err(e) => {
                     let bad = path.with_extension("toml.bad");
@@ -390,12 +410,28 @@ mod tests {
         s.hid.baud = 115_200;
         s.hid.device = Some(SerialDeviceRef {
             path: "/dev/ttyUSB0".into(),
-            usb: Some(UsbIds { vid: 0x1A86, pid: 0x7523, serial: None, manufacturer: None, product: Some("USB Serial".into()) }),
+            usb: Some(UsbIds {
+                vid: 0x1A86,
+                pid: 0x7523,
+                serial: None,
+                manufacturer: None,
+                product: Some("USB Serial".into()),
+            }),
             location: Some("1-2".into()),
         });
-        s.video.device = Some(VideoDeviceRef { id: "/dev/video0".into(), name: "USB Video".into(), vid: Some(0x534D), pid: Some(0x2109), bus: None });
+        s.video.device = Some(VideoDeviceRef {
+            id: "/dev/video0".into(),
+            name: "USB Video".into(),
+            vid: Some(0x534D),
+            pid: Some(0x2109),
+            bus: None,
+        });
         s.keyboard.target_layout = Layout::De;
-        s.profiles.push(Profile { name: "Rack 3".into(), baud: 9600, ..Default::default() });
+        s.profiles.push(Profile {
+            name: "Rack 3".into(),
+            baud: 9600,
+            ..Default::default()
+        });
         s.save(&path).unwrap();
         let l = Settings::load(&path);
         assert!(l.warning.is_none());
@@ -414,7 +450,11 @@ mod tests {
     fn partial_and_unknown_fields() {
         let dir = tmpdir("partial");
         let path = dir.join("settings.toml");
-        std::fs::write(&path, "[mouse]\nsensitivity = 2.5\nfuture_field = 3\n[unknown_section]\nx=1\n").unwrap();
+        std::fs::write(
+            &path,
+            "[mouse]\nsensitivity = 2.5\nfuture_field = 3\n[unknown_section]\nx=1\n",
+        )
+        .unwrap();
         let l = Settings::load(&path);
         assert!(l.warning.is_none());
         assert_eq!(l.settings.mouse.sensitivity, 2.5);
@@ -437,7 +477,11 @@ mod tests {
     fn sanitize_clamps() {
         let dir = tmpdir("sanitize");
         let path = dir.join("settings.toml");
-        std::fs::write(&path, "[mouse]\nsensitivity = 1000.0\n[keyboard]\nesc_hold_ms = 1\n[hid]\nbaud = 5\n").unwrap();
+        std::fs::write(
+            &path,
+            "[mouse]\nsensitivity = 1000.0\n[keyboard]\nesc_hold_ms = 1\n[hid]\nbaud = 5\n",
+        )
+        .unwrap();
         let s = Settings::load(&path).settings;
         assert_eq!(s.mouse.sensitivity, 20.0);
         assert_eq!(s.keyboard.esc_hold_ms, 200);

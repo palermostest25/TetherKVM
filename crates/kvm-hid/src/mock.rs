@@ -122,12 +122,27 @@ impl MockHandle {
         para[3..7].copy_from_slice(&cfg.chip_baud.to_be_bytes());
         para[9..11].copy_from_slice(&3u16.to_be_bytes());
         para[11..15].copy_from_slice(&[0x86, 0x1A, 0x29, 0xE1]);
-        let inner = Inner { cfg, target: SimTarget::default(), para, pending_baud: None, parser: Parser::new(), out: VecDeque::new(), replies: 0, frames_received: 0 };
-        Self { inner: Arc::new((Mutex::new(inner), Condvar::new())) }
+        let inner = Inner {
+            cfg,
+            target: SimTarget::default(),
+            para,
+            pending_baud: None,
+            parser: Parser::new(),
+            out: VecDeque::new(),
+            replies: 0,
+            frames_received: 0,
+        };
+        Self {
+            inner: Arc::new((Mutex::new(inner), Condvar::new())),
+        }
     }
 
     pub fn transport(&self, baud: u32) -> MockTransport {
-        MockTransport { handle: self.clone(), baud, name: "Simulated CH9329".into() }
+        MockTransport {
+            handle: self.clone(),
+            baud,
+            name: "Simulated CH9329".into(),
+        }
     }
 
     pub fn target(&self) -> SimTarget {
@@ -168,7 +183,10 @@ fn usage_char(usage: u8, shift: bool) -> Option<char> {
             let c = (b'a' + usage - 0x04) as char;
             Some(if shift { c.to_ascii_uppercase() } else { c })
         }
-        0x1E..=0x26 => us((b'1' + usage - 0x1E) as char, ['!', '@', '#', '$', '%', '^', '&', '*', '('][(usage - 0x1E) as usize]),
+        0x1E..=0x26 => us(
+            (b'1' + usage - 0x1E) as char,
+            ['!', '@', '#', '$', '%', '^', '&', '*', '('][(usage - 0x1E) as usize],
+        ),
         0x27 => us('0', ')'),
         u::ENTER => Some('\n'),
         u::TAB => Some('\t'),
@@ -190,9 +208,12 @@ fn usage_char(usage: u8, shift: bool) -> Option<char> {
 
 impl Inner {
     fn reply(&mut self, cmd: u8, data: &[u8]) {
-        let mut f = ch9329::encode(self.cfg.address, cmd, data).as_bytes().to_vec();
+        let mut f = ch9329::encode(self.cfg.address, cmd, data)
+            .as_bytes()
+            .to_vec();
         self.replies += 1;
-        if self.cfg.corrupt_every > 0 && self.replies % self.cfg.corrupt_every as u64 == 0 {
+        if self.cfg.corrupt_every > 0 && self.replies.is_multiple_of(self.cfg.corrupt_every as u64)
+        {
             *f.last_mut().unwrap() ^= 0x5A;
         }
         self.out.extend(f);
@@ -217,7 +238,11 @@ impl Inner {
                         if mods & !0x22 == 0 {
                             if let Some(mut c) = usage_char(k, shift) {
                                 if t.caps_lock && c.is_ascii_alphabetic() {
-                                    c = if shift { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() };
+                                    c = if shift {
+                                        c.to_ascii_lowercase()
+                                    } else {
+                                        c.to_ascii_uppercase()
+                                    };
                                 }
                                 t.typed.push(c);
                                 if t.typed.len() > 4096 {
@@ -261,7 +286,10 @@ impl Inner {
             return;
         };
         let d = frame.data.as_slice();
-        let hid = matches!(cmd, Cmd::SendKbGeneral | Cmd::SendKbMedia | Cmd::SendMsAbs | Cmd::SendMsRel);
+        let hid = matches!(
+            cmd,
+            Cmd::SendKbGeneral | Cmd::SendKbMedia | Cmd::SendMsAbs | Cmd::SendMsRel
+        );
         if hid {
             if let Some(st) = self.cfg.force_error {
                 self.reply(code | 0xC0, &[st.to_byte()]);
@@ -272,7 +300,16 @@ impl Inner {
         match cmd {
             Cmd::GetInfo => {
                 let leds = (self.target.num_lock as u8) | ((self.target.caps_lock as u8) << 1);
-                let info = [0x30, self.cfg.target_usb_connected as u8, leds, 0, 0, 0, 0, 0];
+                let info = [
+                    0x30,
+                    self.cfg.target_usb_connected as u8,
+                    leds,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ];
                 self.reply(code | 0x80, &info);
                 return;
             }
@@ -293,7 +330,10 @@ impl Inner {
                 }
                 let x = u16::from_le_bytes([d[2], d[3]]) as f64;
                 let y = u16::from_le_bytes([d[4], d[5]]) as f64;
-                self.target.cursor = (x * SIM_SCREEN.0 as f64 / 4096.0, y * SIM_SCREEN.1 as f64 / 4096.0);
+                self.target.cursor = (
+                    x * SIM_SCREEN.0 as f64 / 4096.0,
+                    y * SIM_SCREEN.1 as f64 / 4096.0,
+                );
                 self.on_buttons(d[1]);
                 self.target.scroll_total += d[6] as i8 as i64;
             }

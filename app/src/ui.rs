@@ -30,7 +30,6 @@ pub enum Action {
     SetAlwaysOnTop(bool),
     Screenshot,
     ToggleRecording,
-    Capture,
     SelectSerial(SerialDeviceRef),
     DisconnectSerial,
     RescanSerial,
@@ -64,7 +63,6 @@ pub enum Action {
     Zoom(f64),
     ZoomReset,
     ApplyProfile(usize),
-    Quit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -174,7 +172,11 @@ const ERR: Color32 = Color32::from_rgb(0xFF, 0x45, 0x3A);
 const IDLE: Color32 = Color32::from_rgb(0x8E, 0x8E, 0x93);
 
 pub fn apply_style(ctx: &egui::Context, dark: bool) {
-    let mut visuals = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+    let mut visuals = if dark {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
     visuals.selection.bg_fill = ACCENT.linear_multiply(if dark { 0.55 } else { 0.35 });
     visuals.selection.stroke = Stroke::new(1.0, ACCENT);
     visuals.hyperlink_color = ACCENT;
@@ -250,22 +252,43 @@ fn release_label(s: &Settings) -> String {
 
 pub fn draw(root: &mut Ui, f: &mut Frame) {
     let ctx = root.ctx().clone();
-    let show_toolbar = !f.fullscreen || !f.settings.general.autohide_toolbar_fullscreen || f.ui.reveal_toolbar || !f.has_video;
+    let autohide = f.fullscreen && f.settings.general.autohide_toolbar_fullscreen && f.has_video;
+    let show_toolbar = !autohide || f.ui.reveal_toolbar;
+    let toolbar_frame = egui::Frame::new()
+        .fill(ctx.global_style().visuals.panel_fill)
+        .inner_margin(egui::Margin::symmetric(8, 5));
     if show_toolbar && !f.settings.general.toolbar_collapsed {
-        egui::Panel::top("toolbar")
-            .frame(egui::Frame::new().fill(ctx.global_style().visuals.panel_fill).inner_margin(egui::Margin::symmetric(8, 5)))
-            .show(root, |ui| toolbar(ui, f));
+        if autohide {
+            // Overlay: revealing the toolbar must not move the picture.
+            egui::Area::new(egui::Id::unique("toolbar-overlay"))
+                .anchor(Align2::LEFT_TOP, Vec2::ZERO)
+                .order(egui::Order::Foreground)
+                .show(&ctx, |ui| {
+                    ui.set_width(ctx.content_rect().width());
+                    toolbar_frame.show(ui, |ui| toolbar(ui, f));
+                });
+        } else {
+            egui::Panel::top("toolbar")
+                .frame(toolbar_frame)
+                .show(root, |ui| toolbar(ui, f));
+        }
     }
     if f.settings.general.show_status_bar && !f.fullscreen {
         egui::Panel::bottom("status")
             .exact_size(24.0)
-            .frame(egui::Frame::new().fill(ctx.global_style().visuals.panel_fill).inner_margin(egui::Margin::symmetric(10, 3)))
+            .frame(
+                egui::Frame::new()
+                    .fill(ctx.global_style().visuals.panel_fill)
+                    .inner_margin(egui::Margin::symmetric(10, 3)),
+            )
             .show(root, |ui| status_bar(ui, f));
     }
-    egui::CentralPanel::default().frame(egui::Frame::NONE).show(root, |ui| {
-        f.viewport_out = Some(ui.max_rect());
-        overlays(ui, f);
-    });
+    egui::CentralPanel::default()
+        .frame(egui::Frame::NONE)
+        .show(root, |ui| {
+            f.viewport_out = Some(ui.max_rect());
+            overlays(ui, f);
+        });
     if f.settings.general.toolbar_collapsed && show_toolbar {
         collapsed_handle(&ctx, f);
     }
@@ -280,16 +303,21 @@ fn collapsed_handle(ctx: &egui::Context, f: &mut Frame) {
     egui::Area::new(egui::Id::unique("collapsed-toolbar"))
         .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 2.0))
         .show(ctx, |ui| {
-            egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    dot(ui, video_color(&f.ui.video));
-                    dot(ui, hid_color(&f.ui.hid));
-                    if icons::button(ui, Icon::ChevronDown, false, None).on_hover_text("Show the toolbar").clicked() {
-                        f.settings.general.toolbar_collapsed = false;
-                        f.actions.push(Action::SettingsChanged);
-                    }
+            egui::Frame::popup(&ctx.global_style())
+                .inner_margin(egui::Margin::symmetric(8, 2))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        dot(ui, video_color(&f.ui.video));
+                        dot(ui, hid_color(&f.ui.hid));
+                        if icons::button(ui, Icon::ChevronDown, false, None)
+                            .on_hover_text("Show the toolbar")
+                            .clicked()
+                        {
+                            f.settings.general.toolbar_collapsed = false;
+                            f.actions.push(Action::SettingsChanged);
+                        }
+                    });
                 });
-            });
         });
 }
 
@@ -363,7 +391,10 @@ fn toolbar(ui: &mut Ui, f: &mut Frame) {
 
 fn capture_pill(ui: &mut Ui, f: &mut Frame) {
     let (text, color) = if f.capture_active {
-        (format!("Controlling · {} releases", release_label(f.settings)), OK)
+        (
+            format!("Controlling · {} releases", release_label(f.settings)),
+            OK,
+        )
     } else if f.ui.hid.is_connected() && f.has_video {
         ("Click the video to control".to_string(), IDLE)
     } else {
@@ -392,7 +423,16 @@ fn video_menu(ui: &mut Ui, f: &mut Frame) {
     let v = &f.ui.video;
     let title = match (&v.state, &v.device, &v.mode) {
         (VideoState::Streaming | VideoState::NoSignal | VideoState::Stalled, _, Some(m)) => {
-            format!("{}×{} {}", m.width, m.height, if m.fps > 0 { format!("{}fps", m.fps) } else { String::new() })
+            format!(
+                "{}×{} {}",
+                m.width,
+                m.height,
+                if m.fps > 0 {
+                    format!("{}fps", m.fps)
+                } else {
+                    String::new()
+                }
+            )
         }
         (VideoState::Opening(_), _, _) => "Opening…".into(),
         (VideoState::Error(_), _, _) => "Video error".into(),
@@ -427,21 +467,29 @@ fn video_menu(ui: &mut Ui, f: &mut Frame) {
             ui.separator();
             ui.menu_button("Resolution & frame rate", |ui| {
                 let auto = f.settings.video.width.is_none();
-                if ui.radio(auto, "Automatic (best ≤ 1080p, ≥ 30 fps)").clicked() {
+                if ui
+                    .radio(auto, "Automatic (best ≤ 1080p, ≥ 30 fps)")
+                    .clicked()
+                {
                     f.actions.push(Action::SelectMode(None));
                     ui.close();
                 }
                 let mut modes = f.ui.video.modes.clone();
-                modes.sort_by(|a, b| (b.width * b.height, b.fps).cmp(&(a.width * a.height, a.fps)));
-                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                    for m in modes {
-                        let sel = !auto && f.ui.video.mode.is_some_and(|c| c.width == m.width && c.height == m.height && c.fps == m.fps);
-                        if ui.radio(sel, m.to_string()).clicked() {
-                            f.actions.push(Action::SelectMode(Some(m)));
-                            ui.close();
+                modes.sort_by_key(|m| std::cmp::Reverse((m.width * m.height, m.fps)));
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        for m in modes {
+                            let sel = !auto
+                                && f.ui.video.mode.is_some_and(|c| {
+                                    c.width == m.width && c.height == m.height && c.fps == m.fps
+                                });
+                            if ui.radio(sel, m.to_string()).clicked() {
+                                f.actions.push(Action::SelectMode(Some(m)));
+                                ui.close();
+                            }
                         }
-                    }
-                });
+                    });
             });
             ui.horizontal(|ui| {
                 if ui.button("Rescan").clicked() {
@@ -466,7 +514,11 @@ fn hid_menu(ui: &mut Ui, f: &mut Frame) {
     let h = &f.ui.hid;
     let title = match &h.state {
         LinkState::Connected => {
-            let name = h.port.as_ref().and_then(|p| p.usb.as_ref().and_then(|u| known_uart_bridge(u.vid, u.pid))).unwrap_or("CH9329");
+            let name = h
+                .port
+                .as_ref()
+                .and_then(|p| p.usb.as_ref().and_then(|u| known_uart_bridge(u.vid, u.pid)))
+                .unwrap_or("CH9329");
             if h.simulated {
                 "Simulated CH9329".to_string()
             } else {
@@ -497,12 +549,17 @@ fn hid_menu(ui: &mut Ui, f: &mut Frame) {
             }
             for p in ports {
                 let selected = f.ui.hid.port.as_ref().is_some_and(|c| c.path == p.path);
-                let mut label = if p.path == kvm_hid::discovery::MOCK_PATH { "Simulated CH9329 (demo)".to_string() } else { p.display_name() };
+                let mut label = if p.path == kvm_hid::discovery::MOCK_PATH {
+                    "Simulated CH9329 (demo)".to_string()
+                } else {
+                    p.display_name()
+                };
                 if let Some(u) = &p.usb {
                     label.push_str(&format!("  [{:04x}:{:04x}]", u.vid, u.pid));
                 }
                 if ui.radio(selected, label).clicked() {
-                    f.actions.push(Action::SelectSerial(SerialDeviceRef::from(&p)));
+                    f.actions
+                        .push(Action::SelectSerial(SerialDeviceRef::from(&p)));
                     ui.close();
                 }
             }
@@ -517,7 +574,11 @@ fn hid_menu(ui: &mut Ui, f: &mut Frame) {
                             ui.selectable_value(&mut f.settings.hid.baud, b, b.to_string());
                         }
                     });
-                if ui.checkbox(&mut f.settings.hid.auto_baud, "Auto-detect").changed() || before != f.settings.hid.baud {
+                if ui
+                    .checkbox(&mut f.settings.hid.auto_baud, "Auto-detect")
+                    .changed()
+                    || before != f.settings.hid.baud
+                {
                     f.actions.push(Action::SettingsChanged);
                     f.actions.push(Action::RescanSerial);
                 }
@@ -531,7 +592,11 @@ fn hid_menu(ui: &mut Ui, f: &mut Frame) {
                     f.actions.push(Action::DisconnectSerial);
                     ui.close();
                 }
-                if ui.button("Release all keys").on_hover_text("Send 'nothing pressed' reports to the target").clicked() {
+                if ui
+                    .button("Release all keys")
+                    .on_hover_text("Send 'nothing pressed' reports to the target")
+                    .clicked()
+                {
                     f.actions.push(Action::ReleaseAll);
                     ui.close();
                 }
@@ -540,7 +605,11 @@ fn hid_menu(ui: &mut Ui, f: &mut Frame) {
         if let Some(c) = f.ui.hid.chip {
             r.response.on_hover_text(format!(
                 "Target USB: {}\nNum Lock {} · Caps Lock {} · Scroll Lock {}",
-                if c.target_connected { "connected" } else { "not connected" },
+                if c.target_connected {
+                    "connected"
+                } else {
+                    "not connected"
+                },
                 on_off(c.num_lock),
                 on_off(c.caps_lock),
                 on_off(c.scroll_lock)
@@ -579,7 +648,11 @@ fn keys_menu(ui: &mut Ui, f: &mut Frame) {
             }
         });
         ui.menu_button("Power", |ui| {
-            for (k, label) in [(AcpiKey::Power, "Power button"), (AcpiKey::Sleep, "Sleep"), (AcpiKey::Wake, "Wake up")] {
+            for (k, label) in [
+                (AcpiKey::Power, "Power button"),
+                (AcpiKey::Sleep, "Sleep"),
+                (AcpiKey::Wake, "Wake up"),
+            ] {
                 if ui.button(label).clicked() {
                     f.ui.confirm = Some((
                         format!("Send {label}?"),
@@ -596,7 +669,11 @@ fn keys_menu(ui: &mut Ui, f: &mut Frame) {
             for (i, m) in f.settings.macros.clone().iter().enumerate() {
                 if ui.button(&m.name).clicked() {
                     if m.confirm {
-                        f.ui.confirm = Some((format!("Run '{}'?", m.name), m.script.clone(), Action::RunMacro(i)));
+                        f.ui.confirm = Some((
+                            format!("Run '{}'?", m.name),
+                            m.script.clone(),
+                            Action::RunMacro(i),
+                        ));
                     } else {
                         f.actions.push(Action::RunMacro(i));
                     }
@@ -616,10 +693,21 @@ fn keys_menu(ui: &mut Ui, f: &mut Frame) {
         }
     });
     // Pinned macros as direct buttons.
-    for (i, m) in f.settings.macros.clone().iter().enumerate().filter(|(_, m)| m.pinned) {
+    for (i, m) in f
+        .settings
+        .macros
+        .clone()
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.pinned)
+    {
         if ui.button(&m.name).on_hover_text(&m.script).clicked() {
             if m.confirm {
-                f.ui.confirm = Some((format!("Run '{}'?", m.name), m.script.clone(), Action::RunMacro(i)));
+                f.ui.confirm = Some((
+                    format!("Run '{}'?", m.name),
+                    m.script.clone(),
+                    Action::RunMacro(i),
+                ));
             } else {
                 f.actions.push(Action::RunMacro(i));
             }
@@ -628,99 +716,178 @@ fn keys_menu(ui: &mut Ui, f: &mut Frame) {
 }
 
 fn view_menu(ui: &mut Ui, f: &mut Frame) {
-    icons::menu(ui, Icon::Zoom, "View: scaling, zoom, aspect ratio, window", |ui| {
-        ui.set_min_width(230.0);
-        let before = f.settings.video.scale_mode;
-        ui.radio_value(&mut f.settings.video.scale_mode, ScaleMode::Fit, "Fit to window");
-        ui.radio_value(&mut f.settings.video.scale_mode, ScaleMode::Native, "Native resolution (1:1 pixels)");
-        ui.radio_value(&mut f.settings.video.scale_mode, ScaleMode::Fill, "Fill window (crop)");
-        if before != f.settings.video.scale_mode {
-            f.view.zoom = 1.0;
-            f.actions.push(Action::SettingsChanged);
-        }
-        ui.separator();
-        ui.horizontal(|ui| {
-            if ui.button(" - ").on_hover_text("Zoom out (Ctrl/⌘ -)").clicked() {
-                f.actions.push(Action::Zoom(0.8));
+    icons::menu(
+        ui,
+        Icon::Zoom,
+        "View: scaling, zoom, aspect ratio, window",
+        |ui| {
+            ui.set_min_width(230.0);
+            let before = f.settings.video.scale_mode;
+            ui.radio_value(
+                &mut f.settings.video.scale_mode,
+                ScaleMode::Fit,
+                "Fit to window",
+            );
+            ui.radio_value(
+                &mut f.settings.video.scale_mode,
+                ScaleMode::Native,
+                "Native resolution (1:1 pixels)",
+            );
+            ui.radio_value(
+                &mut f.settings.video.scale_mode,
+                ScaleMode::Fill,
+                "Fill window (crop)",
+            );
+            if before != f.settings.video.scale_mode {
+                f.view.zoom = 1.0;
+                f.actions.push(Action::SettingsChanged);
             }
-            ui.label(format!("{:.0}%", f.view.zoom * 100.0));
-            if ui.button(" + ").on_hover_text("Zoom in (Ctrl/⌘ +, or Ctrl/⌘ + wheel over the video)").clicked() {
-                f.actions.push(Action::Zoom(1.25));
-            }
-            if ui.button("Reset").clicked() {
-                f.actions.push(Action::ZoomReset);
-            }
-        });
-        ui.label(RichText::new("When zoomed, scroll over the video to pan (while not controlling).").weak().small());
-        ui.separator();
-        ui.menu_button("Aspect ratio", |ui| {
-            for (label, a) in [("Source pixels", None), ("16:9", Some(16.0 / 9.0)), ("16:10", Some(1.6)), ("4:3", Some(4.0 / 3.0)), ("5:4", Some(1.25))] {
-                if ui.radio(f.view.aspect_override == a, label).clicked() {
-                    f.view.aspect_override = a;
-                    ui.close();
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui
+                    .button(" - ")
+                    .on_hover_text("Zoom out (Ctrl/⌘ -)")
+                    .clicked()
+                {
+                    f.actions.push(Action::Zoom(0.8));
                 }
+                ui.label(format!("{:.0}%", f.view.zoom * 100.0));
+                if ui
+                    .button(" + ")
+                    .on_hover_text("Zoom in (Ctrl/⌘ +, or Ctrl/⌘ + wheel over the video)")
+                    .clicked()
+                {
+                    f.actions.push(Action::Zoom(1.25));
+                }
+                if ui.button("Reset").clicked() {
+                    f.actions.push(Action::ZoomReset);
+                }
+            });
+            ui.label(
+                RichText::new("When zoomed, scroll over the video to pan (while not controlling).")
+                    .weak()
+                    .small(),
+            );
+            ui.separator();
+            ui.menu_button("Aspect ratio", |ui| {
+                for (label, a) in [
+                    ("Source pixels", None),
+                    ("16:9", Some(16.0 / 9.0)),
+                    ("16:10", Some(1.6)),
+                    ("4:3", Some(4.0 / 3.0)),
+                    ("5:4", Some(1.25)),
+                ] {
+                    if ui.radio(f.view.aspect_override == a, label).clicked() {
+                        f.view.aspect_override = a;
+                        ui.close();
+                    }
+                }
+            });
+            if ui
+                .checkbox(&mut f.settings.video.smooth_scaling, "Smooth scaling")
+                .on_hover_text("Off = sharp nearest-neighbour pixels")
+                .changed()
+            {
+                f.actions.push(Action::SettingsChanged);
             }
-        });
-        if ui.checkbox(&mut f.settings.video.smooth_scaling, "Smooth scaling").on_hover_text("Off = sharp nearest-neighbour pixels").changed() {
-            f.actions.push(Action::SettingsChanged);
-        }
-        ui.separator();
-        let mut top = f.settings.general.always_on_top;
-        if ui.checkbox(&mut top, "Always on top").changed() {
-            f.actions.push(Action::SetAlwaysOnTop(top));
-        }
-        if ui.checkbox(&mut f.settings.general.show_status_bar, "Status bar").changed() {
-            f.actions.push(Action::SettingsChanged);
-        }
-        if ui.checkbox(&mut f.settings.general.autohide_toolbar_fullscreen, "Auto-hide toolbar in fullscreen").changed() {
-            f.actions.push(Action::SettingsChanged);
-        }
-        if ui.button(if f.fullscreen { "Exit fullscreen" } else { "Fullscreen" }).clicked() {
-            f.actions.push(Action::ToggleFullscreen);
-            ui.close();
-        }
-        ui.separator();
-        if ui.button("Open screenshots folder").clicked() {
-            f.actions.push(Action::OpenScreenshots);
-            ui.close();
-        }
-        if ui.button("Open recordings folder").clicked() {
-            f.actions.push(Action::OpenRecordings);
-            ui.close();
-        }
-        if ui.button("New session window").on_hover_text("Control another KVM with a second capture card and cable").clicked() {
-            f.actions.push(Action::NewWindow);
-            ui.close();
-        }
-    });
+            ui.separator();
+            let mut top = f.settings.general.always_on_top;
+            if ui.checkbox(&mut top, "Always on top").changed() {
+                f.actions.push(Action::SetAlwaysOnTop(top));
+            }
+            if ui
+                .checkbox(&mut f.settings.general.show_status_bar, "Status bar")
+                .changed()
+            {
+                f.actions.push(Action::SettingsChanged);
+            }
+            if ui
+                .checkbox(
+                    &mut f.settings.general.autohide_toolbar_fullscreen,
+                    "Auto-hide toolbar in fullscreen",
+                )
+                .changed()
+            {
+                f.actions.push(Action::SettingsChanged);
+            }
+            if ui
+                .button(if f.fullscreen {
+                    "Exit fullscreen"
+                } else {
+                    "Fullscreen"
+                })
+                .clicked()
+            {
+                f.actions.push(Action::ToggleFullscreen);
+                ui.close();
+            }
+            ui.separator();
+            if ui.button("Open screenshots folder").clicked() {
+                f.actions.push(Action::OpenScreenshots);
+                ui.close();
+            }
+            if ui.button("Open recordings folder").clicked() {
+                f.actions.push(Action::OpenRecordings);
+                ui.close();
+            }
+            if ui
+                .button("New session window")
+                .on_hover_text("Control another KVM with a second capture card and cable")
+                .clicked()
+            {
+                f.actions.push(Action::NewWindow);
+                ui.close();
+            }
+        },
+    );
 }
 
 #[cfg(feature = "audio")]
 fn audio_menu(ui: &mut Ui, f: &mut Frame) {
     let a = &f.settings.audio;
-    let icon = if !a.enabled { Icon::SpeakerOff } else if a.muted { Icon::SpeakerMuted } else { Icon::Speaker };
+    let icon = if !a.enabled {
+        Icon::SpeakerOff
+    } else if a.muted {
+        Icon::SpeakerMuted
+    } else {
+        Icon::Speaker
+    };
     icons::menu(ui, icon, "Capture-card audio", |ui| {
         ui.set_min_width(260.0);
-        let mut changed = ui.checkbox(&mut f.settings.audio.enabled, "Play capture-card audio").changed();
+        let mut changed = ui
+            .checkbox(&mut f.settings.audio.enabled, "Play capture-card audio")
+            .changed();
         if f.settings.audio.enabled {
             changed |= ui.checkbox(&mut f.settings.audio.muted, "Mute").changed();
             ui.horizontal(|ui| {
                 ui.label("Volume");
-                changed |= ui.add(egui::Slider::new(&mut f.settings.audio.volume, 0.0..=4.0).show_value(false)).changed();
+                changed |= ui
+                    .add(
+                        egui::Slider::new(&mut f.settings.audio.volume, 0.0..=4.0)
+                            .show_value(false),
+                    )
+                    .changed();
                 ui.label(format!("{:.0}%", f.settings.audio.volume * 100.0));
             });
-            match &f.ui.audio {
-                Some((st, peak)) => {
+            if let Some((st, peak)) = &f.ui.audio {
+                {
                     if let Some(e) = &st.error {
                         ui.label(RichText::new(e).color(WARN).small());
                     } else if st.running {
                         ui.add(egui::ProgressBar::new(peak.clamp(0.0, 1.0)).desired_height(6.0));
-                        ui.label(RichText::new(format!("{} → {}", st.input.clone().unwrap_or_default(), st.output.clone().unwrap_or_default())).weak().small());
+                        ui.label(
+                            RichText::new(format!(
+                                "{} → {}",
+                                st.input.clone().unwrap_or_default(),
+                                st.output.clone().unwrap_or_default()
+                            ))
+                            .weak()
+                            .small(),
+                        );
                     } else {
                         ui.label(RichText::new("Starting…").weak().small());
                     }
                 }
-                None => {}
             }
             if ui.button("Audio devices…").clicked() {
                 f.ui.settings_open = true;
@@ -749,7 +916,11 @@ fn status_bar(ui: &mut Ui, f: &mut Frame) {
                 m.format,
                 v.stats.capture_fps,
                 f.stats.display_fps,
-                if m.format == kvm_video::PixelFormat::Mjpeg { format!(" · decode {:.1} ms", v.stats.decode_ms) } else { String::new() }
+                if m.format == kvm_video::PixelFormat::Mjpeg {
+                    format!(" · decode {:.1} ms", v.stats.decode_ms)
+                } else {
+                    String::new()
+                }
             )));
         } else {
             ui.label(small(video_state_text(&v.state)));
@@ -767,7 +938,11 @@ fn status_bar(ui: &mut Ui, f: &mut Frame) {
             ui.label(small(h.summary()));
         }
         if let Some(job) = &f.ui.hid.job {
-            ui.add(egui::ProgressBar::new(job.done as f32 / job.total.max(1) as f32).desired_width(90.0).desired_height(8.0));
+            ui.add(
+                egui::ProgressBar::new(job.done as f32 / job.total.max(1) as f32)
+                    .desired_width(90.0)
+                    .desired_height(8.0),
+            );
             ui.label(small(job.label.clone()));
             if ui.small_button("Cancel").clicked() {
                 f.actions.push(Action::CancelJob);
@@ -776,12 +951,23 @@ fn status_bar(ui: &mut Ui, f: &mut Frame) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if let Some(c) = f.ui.hid.chip {
                 let led = |ui: &mut Ui, name: &str, on: bool| {
-                    ui.label(RichText::new(name).small().color(if on { OK } else { IDLE }));
+                    ui.label(
+                        RichText::new(name)
+                            .small()
+                            .color(if on { OK } else { IDLE }),
+                    );
                 };
                 led(ui, "SCROLL", c.scroll_lock);
                 led(ui, "CAPS", c.caps_lock);
                 led(ui, "NUM", c.num_lock);
-                ui.label(small(if c.target_connected { "Target USB connected".into() } else { "Target USB not connected".into() }).color(if c.target_connected { IDLE } else { WARN }));
+                ui.label(
+                    small(if c.target_connected {
+                        "Target USB connected".into()
+                    } else {
+                        "Target USB not connected".into()
+                    })
+                    .color(if c.target_connected { IDLE } else { WARN }),
+                );
             }
         });
     });
@@ -833,37 +1019,55 @@ fn overlays(ui: &mut Ui, f: &mut Frame) {
             .fixed_pos(rect.center() - Vec2::new(w / 2.0, 60.0))
             .interactable(true)
             .show(ui.ctx(), |ui| {
-                egui::Frame::popup(&ui.ctx().global_style()).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
-                    ui.set_width(w);
-                    ui.vertical_centered(|ui| {
-                        ui.label(RichText::new(&title).size(17.0).strong());
-                        if !detail.is_empty() {
-                            ui.add_space(4.0);
-                            ui.label(RichText::new(&detail).weak());
-                        }
-                        ui.add_space(8.0);
-                        let h = &f.ui.hid;
-                        ui.horizontal(|ui| {
-                            ui.add_space((w - 260.0).max(0.0) / 2.0);
-                            dot(ui, hid_color(h));
-                            ui.label(RichText::new(format!("Keyboard/mouse: {}", h.summary())).small());
+                egui::Frame::popup(&ui.ctx().global_style())
+                    .inner_margin(egui::Margin::same(16))
+                    .show(ui, |ui| {
+                        ui.set_width(w);
+                        ui.vertical_centered(|ui| {
+                            ui.label(RichText::new(&title).size(17.0).strong());
+                            if !detail.is_empty() {
+                                ui.add_space(4.0);
+                                ui.label(RichText::new(&detail).weak());
+                            }
+                            ui.add_space(8.0);
+                            let h = &f.ui.hid;
+                            ui.horizontal(|ui| {
+                                ui.add_space((w - 260.0).max(0.0) / 2.0);
+                                dot(ui, hid_color(h));
+                                ui.label(
+                                    RichText::new(format!("Keyboard/mouse: {}", h.summary()))
+                                        .small(),
+                                );
+                            });
                         });
                     });
-                });
             });
     }
     // Local cursor for absolute mode with a locked pointer (macOS).
     if let Some((x, y)) = f.virtual_pointer {
         let ppp = ui.ctx().pixels_per_point();
         let p = egui::pos2(x as f32 / ppp, y as f32 / ppp);
-        let pts = vec![p, p + Vec2::new(0.0, 16.0), p + Vec2::new(4.5, 12.0), p + Vec2::new(11.0, 11.0)];
-        painter.add(egui::Shape::convex_polygon(pts, Color32::WHITE, Stroke::new(1.0, Color32::BLACK)));
+        let pts = vec![
+            p,
+            p + Vec2::new(0.0, 16.0),
+            p + Vec2::new(4.5, 12.0),
+            p + Vec2::new(11.0, 11.0),
+        ];
+        painter.add(egui::Shape::convex_polygon(
+            pts,
+            Color32::WHITE,
+            Stroke::new(1.0, Color32::BLACK),
+        ));
     }
     // Hint after capturing.
     if let Some(until) = f.ui.capture_hint_until {
         if f.capture_active && Instant::now() < until {
-            let text = format!("Controlling the target — press {} to release", release_label(f.settings));
-            let galley = painter.layout_no_wrap(text, egui::FontId::proportional(14.0), Color32::WHITE);
+            let text = format!(
+                "Controlling the target — press {} to release",
+                release_label(f.settings)
+            );
+            let galley =
+                painter.layout_no_wrap(text, egui::FontId::proportional(14.0), Color32::WHITE);
             let pos = egui::pos2(rect.center().x - galley.size().x / 2.0, rect.top() + 14.0);
             let bg = egui::Rect::from_min_size(pos, galley.size()).expand2(Vec2::new(12.0, 6.0));
             painter.rect_filled(bg, CornerRadius::same(12), Color32::from_black_alpha(190));
@@ -877,8 +1081,15 @@ fn overlays(ui: &mut Ui, f: &mut Frame) {
     if f.view.zoom > 1.001 && f.has_video {
         let text = format!("{:.0}%", f.view.zoom * 100.0);
         let galley = painter.layout_no_wrap(text, egui::FontId::proportional(12.0), Color32::WHITE);
-        let pos = egui::pos2(rect.right() - galley.size().x - 16.0, rect.bottom() - galley.size().y - 12.0);
-        painter.rect_filled(egui::Rect::from_min_size(pos, galley.size()).expand(5.0), CornerRadius::same(6), Color32::from_black_alpha(160));
+        let pos = egui::pos2(
+            rect.right() - galley.size().x - 16.0,
+            rect.bottom() - galley.size().y - 12.0,
+        );
+        painter.rect_filled(
+            egui::Rect::from_min_size(pos, galley.size()).expand(5.0),
+            CornerRadius::same(6),
+            Color32::from_black_alpha(160),
+        );
         painter.galley(pos, galley, Color32::WHITE);
     }
 }
@@ -912,17 +1123,19 @@ fn settings_window(ctx: &egui::Context, f: &mut Frame) {
                 }
             });
             ui.separator();
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match f.ui.tab {
-                Tab::General => tab_general(ui, f),
-                Tab::Video => tab_video(ui, f),
-                Tab::Input => tab_input(ui, f),
-                Tab::Controller => tab_controller(ui, f),
-                Tab::Audio => tab_audio(ui, f),
-                Tab::Macros => tab_macros(ui, f),
-                Tab::Profiles => tab_profiles(ui, f),
-                Tab::Diagnostics => tab_diagnostics(ui, f),
-                Tab::About => tab_about(ui, f),
-            });
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| match f.ui.tab {
+                    Tab::General => tab_general(ui, f),
+                    Tab::Video => tab_video(ui, f),
+                    Tab::Input => tab_input(ui, f),
+                    Tab::Controller => tab_controller(ui, f),
+                    Tab::Audio => tab_audio(ui, f),
+                    Tab::Macros => tab_macros(ui, f),
+                    Tab::Profiles => tab_profiles(ui, f),
+                    Tab::Diagnostics => tab_diagnostics(ui, f),
+                    Tab::About => tab_about(ui, f),
+                });
         });
     if !open {
         f.ui.settings_open = false;
@@ -942,7 +1155,11 @@ fn tab_general(ui: &mut Ui, f: &mut Frame) {
     section(ui, "Appearance");
     let before = f.settings.general.theme;
     ui.horizontal(|ui| {
-        ui.radio_value(&mut f.settings.general.theme, Theme::System, "Follow system");
+        ui.radio_value(
+            &mut f.settings.general.theme,
+            Theme::System,
+            "Follow system",
+        );
         ui.radio_value(&mut f.settings.general.theme, Theme::Light, "Light");
         ui.radio_value(&mut f.settings.general.theme, Theme::Dark, "Dark");
     });
@@ -950,29 +1167,62 @@ fn tab_general(ui: &mut Ui, f: &mut Frame) {
         let dark = match f.settings.general.theme {
             Theme::Dark => true,
             Theme::Light => false,
-            Theme::System => ui.ctx().system_theme().map(|t| t == egui::Theme::Dark).unwrap_or(true),
+            Theme::System => ui
+                .ctx()
+                .system_theme()
+                .map(|t| t == egui::Theme::Dark)
+                .unwrap_or(true),
         };
         apply_style(ui.ctx(), dark);
         f.actions.push(Action::SettingsChanged);
     }
     let mut changed = false;
-    changed |= ui.checkbox(&mut f.settings.general.show_status_bar, "Show status bar").changed();
-    changed |= ui.checkbox(&mut f.settings.general.autohide_toolbar_fullscreen, "Auto-hide the toolbar in fullscreen (move the pointer to the top edge to show it)").changed();
+    changed |= ui
+        .checkbox(&mut f.settings.general.show_status_bar, "Show status bar")
+        .changed();
+    changed |= ui
+        .checkbox(
+            &mut f.settings.general.autohide_toolbar_fullscreen,
+            "Auto-hide the toolbar in fullscreen (move the pointer to the top edge to show it)",
+        )
+        .changed();
     let mut top = f.settings.general.always_on_top;
-    if ui.checkbox(&mut top, "Keep the window on top of others").changed() {
+    if ui
+        .checkbox(&mut top, "Keep the window on top of others")
+        .changed()
+    {
         f.actions.push(Action::SetAlwaysOnTop(top));
     }
     section(ui, "Files");
     for (label, dir, action) in [
-        ("Screenshots", &mut f.settings.general.screenshot_dir, Action::OpenScreenshots),
-        ("Recordings", &mut f.settings.general.recording_dir, Action::OpenRecordings),
+        (
+            "Screenshots",
+            &mut f.settings.general.screenshot_dir,
+            Action::OpenScreenshots,
+        ),
+        (
+            "Recordings",
+            &mut f.settings.general.recording_dir,
+            Action::OpenRecordings,
+        ),
     ] {
         ui.horizontal(|ui| {
             ui.label(format!("{label}:"));
-            let mut text = dir.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
-            let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text("Default (Pictures/Videos › DezKVM)").desired_width(260.0));
+            let mut text = dir
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default();
+            let r = ui.add(
+                egui::TextEdit::singleline(&mut text)
+                    .hint_text("Default (Pictures/Videos › DezKVM)")
+                    .desired_width(260.0),
+            );
             if r.changed() {
-                *dir = if text.trim().is_empty() { None } else { Some(text.trim().into()) };
+                *dir = if text.trim().is_empty() {
+                    None
+                } else {
+                    Some(text.trim().into())
+                };
                 changed = true;
             }
             if ui.button("Open").clicked() {
@@ -982,7 +1232,11 @@ fn tab_general(ui: &mut Ui, f: &mut Frame) {
     }
     hint(ui, "Screenshots (PNG) and recordings (MJPEG AVI) are only saved when you ask for them. Nothing leaves this computer.");
     section(ui, "Shortcuts (when not controlling the target)");
-    let p = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
+    let p = if cfg!(target_os = "macos") {
+        "⌘"
+    } else {
+        "Ctrl"
+    };
     for (k, d) in [
         ("F11".to_string(), "Fullscreen"),
         (format!("{p}+Shift+S"), "Screenshot"),
@@ -1014,7 +1268,10 @@ fn tab_video(ui: &mut Ui, f: &mut Frame) {
     hint(ui, "Choose the device and mode from the video menu in the toolbar. The choice is remembered by USB identity, so it survives re-plugging into another port.");
     let mut changed = false;
     changed |= ui
-        .checkbox(&mut f.settings.video.detect_no_signal, "Detect the capture card's \"no signal\" colour bars")
+        .checkbox(
+            &mut f.settings.video.detect_no_signal,
+            "Detect the capture card's \"no signal\" colour bars",
+        )
         .changed();
     if changed {
         f.actions.push(Action::VideoSettingsChanged);
@@ -1023,19 +1280,33 @@ fn tab_video(ui: &mut Ui, f: &mut Frame) {
     let mut adj = false;
     ui.horizontal(|ui| {
         ui.label("Brightness");
-        adj |= ui.add(egui::Slider::new(&mut f.settings.video.brightness, -0.5..=0.5)).changed();
+        adj |= ui
+            .add(egui::Slider::new(
+                &mut f.settings.video.brightness,
+                -0.5..=0.5,
+            ))
+            .changed();
     });
     ui.horizontal(|ui| {
         ui.label("Contrast");
-        adj |= ui.add(egui::Slider::new(&mut f.settings.video.contrast, 0.5..=2.0)).changed();
+        adj |= ui
+            .add(egui::Slider::new(&mut f.settings.video.contrast, 0.5..=2.0))
+            .changed();
     });
     ui.horizontal(|ui| {
         ui.label("Saturation");
-        adj |= ui.add(egui::Slider::new(&mut f.settings.video.saturation, 0.0..=2.0)).changed();
+        adj |= ui
+            .add(egui::Slider::new(
+                &mut f.settings.video.saturation,
+                0.0..=2.0,
+            ))
+            .changed();
     });
     ui.horizontal(|ui| {
         ui.label("Gamma");
-        adj |= ui.add(egui::Slider::new(&mut f.settings.video.gamma, 0.5..=2.5)).changed();
+        adj |= ui
+            .add(egui::Slider::new(&mut f.settings.video.gamma, 0.5..=2.5))
+            .changed();
     });
     if ui.button("Reset picture").clicked() {
         f.settings.video.brightness = 0.0;
@@ -1044,7 +1315,12 @@ fn tab_video(ui: &mut Ui, f: &mut Frame) {
         f.settings.video.gamma = 1.0;
         adj = true;
     }
-    adj |= ui.checkbox(&mut f.settings.video.smooth_scaling, "Smooth scaling (off = sharp pixels, good for text at 1:1)").changed();
+    adj |= ui
+        .checkbox(
+            &mut f.settings.video.smooth_scaling,
+            "Smooth scaling (off = sharp pixels, good for text at 1:1)",
+        )
+        .changed();
     hint(ui, "Adjustments are applied on the GPU while drawing; they cost no CPU and do not affect latency.");
     if adj {
         f.actions.push(Action::SettingsChanged);
@@ -1057,7 +1333,11 @@ fn tab_input(ui: &mut Ui, f: &mut Frame) {
     ui.horizontal(|ui| {
         let before = f.settings.mouse.mode;
         ui.radio_value(&mut f.settings.mouse.mode, MouseMode::Absolute, "Absolute");
-        ui.radio_value(&mut f.settings.mouse.mode, MouseMode::Relative, "Relative (pointer lock)");
+        ui.radio_value(
+            &mut f.settings.mouse.mode,
+            MouseMode::Relative,
+            "Relative (pointer lock)",
+        );
         if before != f.settings.mouse.mode {
             let m = f.settings.mouse.mode;
             f.settings.mouse.mode = before;
@@ -1067,23 +1347,58 @@ fn tab_input(ui: &mut Ui, f: &mut Frame) {
     hint(ui, "Absolute suits Windows, macOS and Linux desktops. Use Relative for BIOS/UEFI setup, installers and games.");
     ui.horizontal(|ui| {
         ui.label("Relative sensitivity");
-        changed |= ui.add(egui::Slider::new(&mut f.settings.mouse.sensitivity, 0.1..=5.0).logarithmic(true)).changed();
+        changed |= ui
+            .add(egui::Slider::new(&mut f.settings.mouse.sensitivity, 0.1..=5.0).logarithmic(true))
+            .changed();
     });
     ui.horizontal(|ui| {
         ui.label("Scroll speed (detents per notch)");
-        changed |= ui.add(egui::Slider::new(&mut f.settings.mouse.scroll_sensitivity, 0.25..=8.0).logarithmic(true)).changed();
+        changed |= ui
+            .add(
+                egui::Slider::new(&mut f.settings.mouse.scroll_sensitivity, 0.25..=8.0)
+                    .logarithmic(true),
+            )
+            .changed();
     });
     ui.horizontal(|ui| {
         ui.label("Trackpad pixels per detent");
-        changed |= ui.add(egui::Slider::new(&mut f.settings.mouse.scroll_pixels_per_detent, 5.0..=200.0).logarithmic(true)).changed();
+        changed |= ui
+            .add(
+                egui::Slider::new(&mut f.settings.mouse.scroll_pixels_per_detent, 5.0..=200.0)
+                    .logarithmic(true),
+            )
+            .changed();
     });
-    changed |= ui.checkbox(&mut f.settings.mouse.invert_scroll, "Invert scrolling direction").changed();
-    changed |= ui.checkbox(&mut f.settings.mouse.horizontal_as_shift_wheel, "Horizontal scrolling as Shift+wheel").changed();
-    changed |= ui.checkbox(&mut f.settings.mouse.side_buttons_as_navigation, "Back/forward buttons send Alt+←/Alt+→").changed();
-    hint(ui, "The CH9329 reports three buttons and one vertical wheel; side buttons and horizontal scrolling are translated as above.");
-    changed |= ui.checkbox(&mut f.settings.mouse.hide_cursor_absolute, "Hide the local cursor while controlling in absolute mode").changed();
     changed |= ui
-        .checkbox(&mut f.settings.mouse.absolute_hover, "Absolute mode: move the target cursor on hover, without clicking first")
+        .checkbox(
+            &mut f.settings.mouse.invert_scroll,
+            "Invert scrolling direction",
+        )
+        .changed();
+    changed |= ui
+        .checkbox(
+            &mut f.settings.mouse.horizontal_as_shift_wheel,
+            "Horizontal scrolling as Shift+wheel",
+        )
+        .changed();
+    changed |= ui
+        .checkbox(
+            &mut f.settings.mouse.side_buttons_as_navigation,
+            "Back/forward buttons send Alt+←/Alt+→",
+        )
+        .changed();
+    hint(ui, "The CH9329 reports three buttons and one vertical wheel; side buttons and horizontal scrolling are translated as above.");
+    changed |= ui
+        .checkbox(
+            &mut f.settings.mouse.hide_cursor_absolute,
+            "Hide the local cursor while controlling in absolute mode",
+        )
+        .changed();
+    changed |= ui
+        .checkbox(
+            &mut f.settings.mouse.absolute_hover,
+            "Absolute mode: move the target cursor on hover, without clicking first",
+        )
         .changed();
     section(ui, "Releasing control");
     ui.horizontal(|ui| {
@@ -1092,16 +1407,26 @@ fn tab_input(ui: &mut Ui, f: &mut Frame) {
             .selected_text(f.settings.keyboard.release_shortcut.label())
             .show_ui(ui, |ui| {
                 for r in ReleaseShortcut::ALL {
-                    changed |= ui.selectable_value(&mut f.settings.keyboard.release_shortcut, r, r.label()).changed();
+                    changed |= ui
+                        .selectable_value(&mut f.settings.keyboard.release_shortcut, r, r.label())
+                        .changed();
                 }
             });
     });
-    changed |= ui.checkbox(&mut f.settings.keyboard.esc_hold_release, "Hold Escape to release (a short tap still reaches the target)").changed();
+    changed |= ui
+        .checkbox(
+            &mut f.settings.keyboard.esc_hold_release,
+            "Hold Escape to release (a short tap still reaches the target)",
+        )
+        .changed();
     if f.settings.keyboard.esc_hold_release {
         ui.horizontal(|ui| {
             ui.label("Hold time");
             let mut ms = f.settings.keyboard.esc_hold_ms as f64;
-            if ui.add(egui::Slider::new(&mut ms, 300.0..=2000.0).suffix(" ms")).changed() {
+            if ui
+                .add(egui::Slider::new(&mut ms, 300.0..=2000.0).suffix(" ms"))
+                .changed()
+            {
                 f.settings.keyboard.esc_hold_ms = ms as u64;
                 changed = true;
             }
@@ -1115,12 +1440,17 @@ fn tab_input(ui: &mut Ui, f: &mut Frame) {
             .selected_text(f.settings.keyboard.modifier_mapping.label())
             .show_ui(ui, |ui| {
                 for m in ModifierMapping::ALL {
-                    changed |= ui.selectable_value(&mut f.settings.keyboard.modifier_mapping, m, m.label()).changed();
+                    changed |= ui
+                        .selectable_value(&mut f.settings.keyboard.modifier_mapping, m, m.label())
+                        .changed();
                 }
             });
     });
     changed |= ui
-        .checkbox(&mut f.settings.keyboard.capture_system_shortcuts, "Send system shortcuts (Win key, Alt+Tab) to the target while controlling")
+        .checkbox(
+            &mut f.settings.keyboard.capture_system_shortcuts,
+            "Send system shortcuts (Win key, Alt+Tab) to the target while controlling",
+        )
         .changed();
     hint(ui, platform_shortcut_note());
     section(ui, "Typing text (paste)");
@@ -1130,14 +1460,19 @@ fn tab_input(ui: &mut Ui, f: &mut Frame) {
             .selected_text(f.settings.keyboard.target_layout.label())
             .show_ui(ui, |ui| {
                 for l in KbLayout::ALL {
-                    changed |= ui.selectable_value(&mut f.settings.keyboard.target_layout, l, l.label()).changed();
+                    changed |= ui
+                        .selectable_value(&mut f.settings.keyboard.target_layout, l, l.label())
+                        .changed();
                 }
             });
     });
     ui.horizontal(|ui| {
         ui.label("Delay between characters");
         let mut d = f.settings.keyboard.type_delay_ms as f64;
-        if ui.add(egui::Slider::new(&mut d, 0.0..=100.0).suffix(" ms")).changed() {
+        if ui
+            .add(egui::Slider::new(&mut d, 0.0..=100.0).suffix(" ms"))
+            .changed()
+        {
             f.settings.keyboard.type_delay_ms = d as u64;
             changed = true;
         }
@@ -1169,22 +1504,49 @@ fn tab_controller(ui: &mut Ui, f: &mut Frame) {
                 "USB {:04x}:{:04x}{}{}",
                 u.vid,
                 u.pid,
-                u.product.as_ref().map(|s| format!(" · {s}")).unwrap_or_default(),
-                u.serial.as_ref().map(|s| format!(" · S/N {s}")).unwrap_or_default()
+                u.product
+                    .as_ref()
+                    .map(|s| format!(" · {s}"))
+                    .unwrap_or_default(),
+                u.serial
+                    .as_ref()
+                    .map(|s| format!(" · S/N {s}"))
+                    .unwrap_or_default()
             ));
         }
         ui.label(format!("Baud rate: {}", h.baud));
     }
     if let Some(c) = h.chip {
-        ui.label(format!("CH9329 firmware {} · target USB {}", c.version_string(), if c.target_connected { "enumerated" } else { "not connected" }));
+        ui.label(format!(
+            "CH9329 firmware {} · target USB {}",
+            c.version_string(),
+            if c.target_connected {
+                "enumerated"
+            } else {
+                "not connected"
+            }
+        ));
     }
     let mut changed = false;
-    changed |= ui.checkbox(&mut f.settings.hid.auto_connect, "Connect automatically to likely KVM cables (CH340/CH341/CP210x/FTDI/PL2303)").changed();
-    changed |= ui.checkbox(&mut f.settings.hid.auto_baud, "Try other baud rates if the preferred one gets no answer").changed();
+    changed |= ui
+        .checkbox(
+            &mut f.settings.hid.auto_connect,
+            "Connect automatically to likely KVM cables (CH340/CH341/CP210x/FTDI/PL2303)",
+        )
+        .changed();
+    changed |= ui
+        .checkbox(
+            &mut f.settings.hid.auto_baud,
+            "Try other baud rates if the preferred one gets no answer",
+        )
+        .changed();
     ui.horizontal(|ui| {
         ui.label("Chip address");
         let mut a = f.settings.hid.address as u32;
-        if ui.add(egui::DragValue::new(&mut a).range(0..=254)).changed() {
+        if ui
+            .add(egui::DragValue::new(&mut a).range(0..=254))
+            .changed()
+        {
             f.settings.hid.address = a as u8;
             changed = true;
         }
@@ -1198,7 +1560,16 @@ fn tab_controller(ui: &mut Ui, f: &mut Frame) {
         Some(c) => {
             egui::Grid::new("cfg").num_columns(2).show(ui, |ui| {
                 ui.label("Working mode");
-                ui.label(format!("{} (0x{:02X}{})", c.work_mode_label(), c.work_mode(), if c.work_mode_from_pins() { ", set by MODE pins" } else { "" }));
+                ui.label(format!(
+                    "{} (0x{:02X}{})",
+                    c.work_mode_label(),
+                    c.work_mode(),
+                    if c.work_mode_from_pins() {
+                        ", set by MODE pins"
+                    } else {
+                        ""
+                    }
+                ));
                 ui.end_row();
                 ui.label("Serial mode");
                 ui.label(match c.serial_mode() & 0x03 {
@@ -1240,7 +1611,13 @@ fn tab_controller(ui: &mut Ui, f: &mut Frame) {
             ));
         }
     });
-    if ui.add_enabled(h.is_connected(), egui::Button::new("Restore factory defaults…")).clicked() {
+    if ui
+        .add_enabled(
+            h.is_connected(),
+            egui::Button::new("Restore factory defaults…"),
+        )
+        .clicked()
+    {
         f.ui.confirm = Some((
             "Restore CH9329 factory defaults?".into(),
             "Resets baud rate (9600), mode and USB strings after the next power cycle.".into(),
@@ -1262,27 +1639,60 @@ fn tab_audio(ui: &mut Ui, f: &mut Frame) {
             f.ui.audio_inputs = kvm_audio::list_inputs();
             f.ui.audio_outputs = kvm_audio::list_outputs();
         }
-        let mut changed = ui.checkbox(&mut f.settings.audio.enabled, "Play the capture card's audio on this computer").changed();
+        let mut changed = ui
+            .checkbox(
+                &mut f.settings.audio.enabled,
+                "Play the capture card's audio on this computer",
+            )
+            .changed();
         hint(ui, "Audio is played locally with a ~40 ms buffer and is never recorded unless you record video (recordings are video-only).");
         ui.horizontal(|ui| {
             ui.label("Input");
-            let sel = f.settings.audio.input.clone().unwrap_or_else(|| "Automatic (capture card)".into());
-            egui::ComboBox::from_id_salt("ain").selected_text(sel).width(300.0).show_ui(ui, |ui| {
-                changed |= ui.selectable_value(&mut f.settings.audio.input, None, "Automatic (capture card)").changed();
-                for n in &f.ui.audio_inputs {
-                    changed |= ui.selectable_value(&mut f.settings.audio.input, Some(n.clone()), n).changed();
-                }
-            });
+            let sel = f
+                .settings
+                .audio
+                .input
+                .clone()
+                .unwrap_or_else(|| "Automatic (capture card)".into());
+            egui::ComboBox::from_id_salt("ain")
+                .selected_text(sel)
+                .width(300.0)
+                .show_ui(ui, |ui| {
+                    changed |= ui
+                        .selectable_value(
+                            &mut f.settings.audio.input,
+                            None,
+                            "Automatic (capture card)",
+                        )
+                        .changed();
+                    for n in &f.ui.audio_inputs {
+                        changed |= ui
+                            .selectable_value(&mut f.settings.audio.input, Some(n.clone()), n)
+                            .changed();
+                    }
+                });
         });
         ui.horizontal(|ui| {
             ui.label("Output");
-            let sel = f.settings.audio.output.clone().unwrap_or_else(|| "System default".into());
-            egui::ComboBox::from_id_salt("aout").selected_text(sel).width(300.0).show_ui(ui, |ui| {
-                changed |= ui.selectable_value(&mut f.settings.audio.output, None, "System default").changed();
-                for n in &f.ui.audio_outputs {
-                    changed |= ui.selectable_value(&mut f.settings.audio.output, Some(n.clone()), n).changed();
-                }
-            });
+            let sel = f
+                .settings
+                .audio
+                .output
+                .clone()
+                .unwrap_or_else(|| "System default".into());
+            egui::ComboBox::from_id_salt("aout")
+                .selected_text(sel)
+                .width(300.0)
+                .show_ui(ui, |ui| {
+                    changed |= ui
+                        .selectable_value(&mut f.settings.audio.output, None, "System default")
+                        .changed();
+                    for n in &f.ui.audio_outputs {
+                        changed |= ui
+                            .selectable_value(&mut f.settings.audio.output, Some(n.clone()), n)
+                            .changed();
+                    }
+                });
         });
         ui.horizontal(|ui| {
             if ui.button("Refresh devices").clicked() {
@@ -1294,15 +1704,17 @@ fn tab_audio(ui: &mut Ui, f: &mut Frame) {
             }
         });
         if let Some((st, _)) = &f.ui.audio {
-            ui.label(RichText::new(format!(
-                "{} · {} Hz · buffer {} ms · underruns {} · overruns {}",
-                if st.running { "Playing" } else { "Stopped" },
-                st.sample_rate,
-                st.buffered_ms,
-                st.underruns,
-                st.overruns
-            ))
-            .small());
+            ui.label(
+                RichText::new(format!(
+                    "{} · {} Hz · buffer {} ms · underruns {} · overruns {}",
+                    if st.running { "Playing" } else { "Stopped" },
+                    st.sample_rate,
+                    st.buffered_ms,
+                    st.underruns,
+                    st.overruns
+                ))
+                .small(),
+            );
             if let Some(e) = &st.error {
                 ui.label(RichText::new(e).color(WARN));
             }
@@ -1327,7 +1739,9 @@ fn tab_macros(ui: &mut Ui, f: &mut Frame) {
         egui::Frame::group(ui.style()).show(ui, |ui| {
             let m = &mut f.settings.macros[i];
             ui.horizontal(|ui| {
-                changed |= ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(180.0)).changed();
+                changed |= ui
+                    .add(egui::TextEdit::singleline(&mut m.name).desired_width(180.0))
+                    .changed();
                 changed |= ui.checkbox(&mut m.pinned, "Toolbar button").changed();
                 changed |= ui.checkbox(&mut m.confirm, "Ask first").changed();
                 if ui.button("Run").clicked() {
@@ -1337,7 +1751,12 @@ fn tab_macros(ui: &mut Ui, f: &mut Frame) {
                     remove = Some(i);
                 }
             });
-            let r = ui.add(egui::TextEdit::multiline(&mut m.script).desired_rows(2).code_editor().desired_width(f32::INFINITY));
+            let r = ui.add(
+                egui::TextEdit::multiline(&mut m.script)
+                    .desired_rows(2)
+                    .code_editor()
+                    .desired_width(f32::INFINITY),
+            );
             if r.changed() {
                 changed = true;
                 f.ui.macro_errors[i] = macros::parse(&m.script).err().map(|e| e.to_string());
@@ -1354,7 +1773,12 @@ fn tab_macros(ui: &mut Ui, f: &mut Frame) {
     }
     ui.horizontal(|ui| {
         if ui.button("+ New macro").clicked() {
-            f.settings.macros.push(Macro { name: "New macro".into(), script: "Ctrl+Alt+Delete".into(), pinned: false, confirm: false });
+            f.settings.macros.push(Macro {
+                name: "New macro".into(),
+                script: "Ctrl+Alt+Delete".into(),
+                pinned: false,
+                confirm: false,
+            });
             changed = true;
         }
         if ui.button("Restore examples").clicked() {
@@ -1380,8 +1804,14 @@ fn tab_profiles(ui: &mut Ui, f: &mut Frame) {
             ui.label(
                 RichText::new(format!(
                     "{} · {} · {} baud",
-                    p.video.as_ref().map(|v| v.name.as_str()).unwrap_or("any video"),
-                    p.serial.as_ref().map(|s| s.path.as_str()).unwrap_or("any serial"),
+                    p.video
+                        .as_ref()
+                        .map(|v| v.name.as_str())
+                        .unwrap_or("any video"),
+                    p.serial
+                        .as_ref()
+                        .map(|s| s.path.as_str())
+                        .unwrap_or("any serial"),
                     p.baud
                 ))
                 .weak()
@@ -1401,13 +1831,31 @@ fn tab_profiles(ui: &mut Ui, f: &mut Frame) {
     }
     ui.separator();
     ui.horizontal(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut f.ui.new_profile_name).hint_text("Profile name").desired_width(200.0));
+        ui.add(
+            egui::TextEdit::singleline(&mut f.ui.new_profile_name)
+                .hint_text("Profile name")
+                .desired_width(200.0),
+        );
         let name = f.ui.new_profile_name.trim().to_string();
-        if ui.add_enabled(!name.is_empty(), egui::Button::new("Save current setup")).clicked() {
+        if ui
+            .add_enabled(!name.is_empty(), egui::Button::new("Save current setup"))
+            .clicked()
+        {
             let p = Profile {
                 name,
-                serial: f.ui.hid.port.as_ref().map(SerialDeviceRef::from).or_else(|| f.settings.hid.device.clone()),
-                video: f.ui.video.device.clone().or_else(|| f.settings.video.device.clone()),
+                serial: f
+                    .ui
+                    .hid
+                    .port
+                    .as_ref()
+                    .map(SerialDeviceRef::from)
+                    .or_else(|| f.settings.hid.device.clone()),
+                video: f
+                    .ui
+                    .video
+                    .device
+                    .clone()
+                    .or_else(|| f.settings.video.device.clone()),
                 baud: f.settings.hid.baud,
                 mouse_mode: f.settings.mouse.mode,
                 target_layout: f.settings.keyboard.target_layout,
@@ -1436,38 +1884,107 @@ fn tab_diagnostics(ui: &mut Ui, f: &mut Frame) {
     let v = f.ui.video.clone();
     let h = f.ui.hid.clone();
     let ms = |d: Duration| format!("{:.1} ms", d.as_secs_f64() * 1000.0);
-    egui::Grid::new("diag").num_columns(2).striped(true).show(ui, |ui| {
-        let row = |ui: &mut Ui, k: &str, val: String| {
-            ui.label(k);
-            ui.label(RichText::new(val).monospace());
-            ui.end_row();
-        };
-        row(ui, "Video state", video_state_text(&v.state));
-        row(ui, "Device", v.device.as_ref().map(|d| format!("{} ({})", d.name, d.id)).unwrap_or("—".into()));
-        row(ui, "Mode", v.mode.map(|m| m.to_string()).unwrap_or("—".into()));
-        row(ui, "Capture rate", format!("{:.1} fps", v.stats.capture_fps));
-        row(ui, "Display rate", format!("{:.1} fps", f.stats.display_fps));
-        row(ui, "MJPEG decode", format!("{:.2} ms", v.stats.decode_ms));
-        row(ui, "Capture → upload", ms(f.stats.pipeline_latency));
-        row(ui, "Frames / skipped / bad", format!("{} / {} / {}", v.stats.frames, v.stats.dropped, v.stats.decode_errors));
-        row(ui, "Frame size", format!("{} KiB", v.stats.bytes_per_frame / 1024));
-        row(ui, "GPU", f.gpu.clone().unwrap_or("—".into()));
-        row(ui, "HID state", h.summary());
-        row(ui, "HID port", h.port.as_ref().map(|p| p.display_name()).unwrap_or("—".into()));
-        row(ui, "Baud", h.baud.to_string());
-        row(ui, "Packets / errors / timeouts", format!("{} / {} / {}", h.stats.packets, h.stats.errors, h.stats.timeouts));
-        row(ui, "Round trip (avg / last)", format!("{} / {}", ms(h.stats.avg_rtt), ms(h.stats.last_rtt)));
-        row(ui, "Bad checksums / dropped inputs", format!("{} / {}", h.stats.bad_checksums, h.stats.dropped_inputs));
-        if let Some(e) = &h.last_error {
-            row(ui, "Last HID error", e.clone());
-        }
-        row(ui, "Startup → window", f.stats.startup_to_window.map(ms).unwrap_or("—".into()));
-        row(ui, "Startup → first frame", f.stats.startup_to_first_frame.map(ms).unwrap_or("—".into()));
-        row(ui, "Memory (resident)", rss_mb().map(|m| format!("{m:.1} MiB")).unwrap_or("n/a on this OS".into()));
-        if let Some(sz) = f.video_size {
-            row(ui, "Texture", format!("{}×{}", sz.0, sz.1));
-        }
-    });
+    egui::Grid::new("diag")
+        .num_columns(2)
+        .striped(true)
+        .show(ui, |ui| {
+            let row = |ui: &mut Ui, k: &str, val: String| {
+                ui.label(k);
+                ui.label(RichText::new(val).monospace());
+                ui.end_row();
+            };
+            row(ui, "Video state", video_state_text(&v.state));
+            row(
+                ui,
+                "Device",
+                v.device
+                    .as_ref()
+                    .map(|d| format!("{} ({})", d.name, d.id))
+                    .unwrap_or("—".into()),
+            );
+            row(
+                ui,
+                "Mode",
+                v.mode.map(|m| m.to_string()).unwrap_or("—".into()),
+            );
+            row(
+                ui,
+                "Capture rate",
+                format!("{:.1} fps", v.stats.capture_fps),
+            );
+            row(
+                ui,
+                "Display rate",
+                format!("{:.1} fps", f.stats.display_fps),
+            );
+            row(ui, "MJPEG decode", format!("{:.2} ms", v.stats.decode_ms));
+            row(ui, "Capture → upload", ms(f.stats.pipeline_latency));
+            row(
+                ui,
+                "Frames / skipped / bad",
+                format!(
+                    "{} / {} / {}",
+                    v.stats.frames, v.stats.dropped, v.stats.decode_errors
+                ),
+            );
+            row(
+                ui,
+                "Frame size",
+                format!("{} KiB", v.stats.bytes_per_frame / 1024),
+            );
+            row(ui, "GPU", f.gpu.clone().unwrap_or("—".into()));
+            row(ui, "HID state", h.summary());
+            row(
+                ui,
+                "HID port",
+                h.port
+                    .as_ref()
+                    .map(|p| p.display_name())
+                    .unwrap_or("—".into()),
+            );
+            row(ui, "Baud", h.baud.to_string());
+            row(
+                ui,
+                "Packets / errors / timeouts",
+                format!(
+                    "{} / {} / {}",
+                    h.stats.packets, h.stats.errors, h.stats.timeouts
+                ),
+            );
+            row(
+                ui,
+                "Round trip (avg / last)",
+                format!("{} / {}", ms(h.stats.avg_rtt), ms(h.stats.last_rtt)),
+            );
+            row(
+                ui,
+                "Bad checksums / dropped inputs",
+                format!("{} / {}", h.stats.bad_checksums, h.stats.dropped_inputs),
+            );
+            if let Some(e) = &h.last_error {
+                row(ui, "Last HID error", e.clone());
+            }
+            row(
+                ui,
+                "Startup → window",
+                f.stats.startup_to_window.map(ms).unwrap_or("—".into()),
+            );
+            row(
+                ui,
+                "Startup → first frame",
+                f.stats.startup_to_first_frame.map(ms).unwrap_or("—".into()),
+            );
+            row(
+                ui,
+                "Memory (resident)",
+                rss_mb()
+                    .map(|m| format!("{m:.1} MiB"))
+                    .unwrap_or("n/a on this OS".into()),
+            );
+            if let Some(sz) = f.video_size {
+                row(ui, "Texture", format!("{}×{}", sz.0, sz.1));
+            }
+        });
     ui.add_space(6.0);
     if let Some(p) = crate::logger::log_path() {
         ui.horizontal(|ui| {
@@ -1486,7 +2003,11 @@ const THIRD_PARTY: &str = include_str!("../../THIRD_PARTY_LICENSES.md");
 const LICENSE: &str = include_str!("../../../LICENSE");
 
 fn tab_about(ui: &mut Ui, _f: &mut Frame) {
-    ui.label(RichText::new(format!("{} {}", crate::APP_NAME, crate::VERSION)).size(18.0).strong());
+    ui.label(
+        RichText::new(format!("{} {}", crate::APP_NAME, crate::VERSION))
+            .size(18.0)
+            .strong(),
+    );
     ui.label("A lightweight, offline USB KVM client for HDMI capture cards and CH9329 keyboard/mouse controllers.");
     ui.add_space(4.0);
     ui.label("Licence: GNU GPL v3.0 or later.");
@@ -1494,14 +2015,20 @@ fn tab_about(ui: &mut Ui, _f: &mut Frame) {
     section(ui, "Privacy");
     hint(ui, "No network connections, accounts, analytics or telemetry. Video, keystrokes and clipboard contents are never stored unless you explicitly take a screenshot, record, or paste.");
     ui.collapsing("Third-party software", |ui| {
-        egui::ScrollArea::vertical().max_height(260.0).id_salt("tp").show(ui, |ui| {
-            ui.label(RichText::new(THIRD_PARTY).monospace().small());
-        });
+        egui::ScrollArea::vertical()
+            .max_height(260.0)
+            .id_salt("tp")
+            .show(ui, |ui| {
+                ui.label(RichText::new(THIRD_PARTY).monospace().small());
+            });
     });
     ui.collapsing("GNU General Public License v3", |ui| {
-        egui::ScrollArea::vertical().max_height(260.0).id_salt("gpl").show(ui, |ui| {
-            ui.label(RichText::new(LICENSE).monospace().small());
-        });
+        egui::ScrollArea::vertical()
+            .max_height(260.0)
+            .id_salt("gpl")
+            .show(ui, |ui| {
+                ui.label(RichText::new(LICENSE).monospace().small());
+            });
     });
 }
 
@@ -1512,63 +2039,180 @@ fn osk_window(ctx: &egui::Context, f: &mut Frame) {
         return;
     }
     let mut open = true;
-    egui::Window::new("On-screen keyboard").open(&mut open).resizable(false).collapsible(true).show(ctx, |ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(3.0, 3.0);
-        let rows: &[&[(&str, f32)]] = &[
-            &[("Esc", 1.0), ("F1", 1.0), ("F2", 1.0), ("F3", 1.0), ("F4", 1.0), ("F5", 1.0), ("F6", 1.0), ("F7", 1.0), ("F8", 1.0), ("F9", 1.0), ("F10", 1.0), ("F11", 1.0), ("F12", 1.0), ("PrintScreen", 1.3), ("Delete", 1.2)],
-            &[("`", 1.0), ("1", 1.0), ("2", 1.0), ("3", 1.0), ("4", 1.0), ("5", 1.0), ("6", 1.0), ("7", 1.0), ("8", 1.0), ("9", 1.0), ("0", 1.0), ("-", 1.0), ("=", 1.0), ("Backspace", 2.0)],
-            &[("Tab", 1.5), ("q", 1.0), ("w", 1.0), ("e", 1.0), ("r", 1.0), ("t", 1.0), ("y", 1.0), ("u", 1.0), ("i", 1.0), ("o", 1.0), ("p", 1.0), ("[", 1.0), ("]", 1.0), ("\\", 1.5)],
-            &[("CapsLock", 1.8), ("a", 1.0), ("s", 1.0), ("d", 1.0), ("f", 1.0), ("g", 1.0), ("h", 1.0), ("j", 1.0), ("k", 1.0), ("l", 1.0), (";", 1.0), ("'", 1.0), ("Enter", 2.2)],
-            &[("LeftShift", 2.3), ("z", 1.0), ("x", 1.0), ("c", 1.0), ("v", 1.0), ("b", 1.0), ("n", 1.0), ("m", 1.0), (",", 1.0), (".", 1.0), ("/", 1.0), ("RightShift", 2.7)],
-            &[("LeftCtrl", 1.5), ("LeftGui", 1.3), ("LeftAlt", 1.3), ("Space", 6.0), ("RightAlt", 1.3), ("ContextMenu", 1.3), ("RightCtrl", 1.5)],
-        ];
-        let unit = 30.0;
-        for row in rows {
-            ui.horizontal(|ui| {
-                for (name, w) in *row {
-                    let Some(usage) = keys::parse_key(name) else { continue };
-                    let label = if name.len() == 1 { name.to_uppercase() } else { keys::label(usage) };
-                    let is_mod = keys::modifier_bit(usage);
-                    let latched = is_mod.is_some_and(|b| f.ui.osk_mods & b != 0);
-                    let btn = egui::Button::new(RichText::new(label).small()).min_size(Vec2::new(unit * w, 26.0)).selected(latched);
-                    if ui.add(btn).clicked() {
-                        if let Some(bit) = is_mod {
-                            f.ui.osk_mods ^= bit; // sticky modifier
+    egui::Window::new("On-screen keyboard")
+        .open(&mut open)
+        .resizable(false)
+        .collapsible(true)
+        .show(ctx, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(3.0, 3.0);
+            let rows: &[&[(&str, f32)]] = &[
+                &[
+                    ("Esc", 1.0),
+                    ("F1", 1.0),
+                    ("F2", 1.0),
+                    ("F3", 1.0),
+                    ("F4", 1.0),
+                    ("F5", 1.0),
+                    ("F6", 1.0),
+                    ("F7", 1.0),
+                    ("F8", 1.0),
+                    ("F9", 1.0),
+                    ("F10", 1.0),
+                    ("F11", 1.0),
+                    ("F12", 1.0),
+                    ("PrintScreen", 1.3),
+                    ("Delete", 1.2),
+                ],
+                &[
+                    ("`", 1.0),
+                    ("1", 1.0),
+                    ("2", 1.0),
+                    ("3", 1.0),
+                    ("4", 1.0),
+                    ("5", 1.0),
+                    ("6", 1.0),
+                    ("7", 1.0),
+                    ("8", 1.0),
+                    ("9", 1.0),
+                    ("0", 1.0),
+                    ("-", 1.0),
+                    ("=", 1.0),
+                    ("Backspace", 2.0),
+                ],
+                &[
+                    ("Tab", 1.5),
+                    ("q", 1.0),
+                    ("w", 1.0),
+                    ("e", 1.0),
+                    ("r", 1.0),
+                    ("t", 1.0),
+                    ("y", 1.0),
+                    ("u", 1.0),
+                    ("i", 1.0),
+                    ("o", 1.0),
+                    ("p", 1.0),
+                    ("[", 1.0),
+                    ("]", 1.0),
+                    ("\\", 1.5),
+                ],
+                &[
+                    ("CapsLock", 1.8),
+                    ("a", 1.0),
+                    ("s", 1.0),
+                    ("d", 1.0),
+                    ("f", 1.0),
+                    ("g", 1.0),
+                    ("h", 1.0),
+                    ("j", 1.0),
+                    ("k", 1.0),
+                    ("l", 1.0),
+                    (";", 1.0),
+                    ("'", 1.0),
+                    ("Enter", 2.2),
+                ],
+                &[
+                    ("LeftShift", 2.3),
+                    ("z", 1.0),
+                    ("x", 1.0),
+                    ("c", 1.0),
+                    ("v", 1.0),
+                    ("b", 1.0),
+                    ("n", 1.0),
+                    ("m", 1.0),
+                    (",", 1.0),
+                    (".", 1.0),
+                    ("/", 1.0),
+                    ("RightShift", 2.7),
+                ],
+                &[
+                    ("LeftCtrl", 1.5),
+                    ("LeftGui", 1.3),
+                    ("LeftAlt", 1.3),
+                    ("Space", 6.0),
+                    ("RightAlt", 1.3),
+                    ("ContextMenu", 1.3),
+                    ("RightCtrl", 1.5),
+                ],
+            ];
+            let unit = 30.0;
+            for row in rows {
+                ui.horizontal(|ui| {
+                    for (name, w) in *row {
+                        let Some(usage) = keys::parse_key(name) else {
+                            continue;
+                        };
+                        let label = if name.len() == 1 {
+                            name.to_uppercase()
                         } else {
-                            let mut chord = String::new();
-                            for b in 0..8u8 {
-                                if f.ui.osk_mods & (1 << b) != 0 {
-                                    chord.push_str(&keys::name(0xE0 + b));
-                                    chord.push('+');
+                            keys::label(usage)
+                        };
+                        let is_mod = keys::modifier_bit(usage);
+                        let latched = is_mod.is_some_and(|b| f.ui.osk_mods & b != 0);
+                        let btn = egui::Button::new(RichText::new(label).small())
+                            .min_size(Vec2::new(unit * w, 26.0))
+                            .selected(latched);
+                        if ui.add(btn).clicked() {
+                            if let Some(bit) = is_mod {
+                                f.ui.osk_mods ^= bit; // sticky modifier
+                            } else {
+                                let mut chord = String::new();
+                                for b in 0..8u8 {
+                                    if f.ui.osk_mods & (1 << b) != 0 {
+                                        chord.push_str(&keys::name(0xE0 + b));
+                                        chord.push('+');
+                                    }
                                 }
+                                chord.push_str(&keys::name(usage));
+                                f.actions.push(Action::Chord(chord));
+                                f.ui.osk_mods = 0;
                             }
-                            chord.push_str(&keys::name(usage));
-                            f.actions.push(Action::Chord(chord));
-                            f.ui.osk_mods = 0;
                         }
+                    }
+                });
+            }
+            ui.horizontal(|ui| {
+                for name in [
+                    "Insert",
+                    "Home",
+                    "End",
+                    "PageUp",
+                    "PageDown",
+                    "Left",
+                    "Up",
+                    "Down",
+                    "Right",
+                    "NumLock",
+                    "ScrollLock",
+                    "Pause",
+                ] {
+                    let Some(usage) = keys::parse_key(name) else {
+                        continue;
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(keys::label(usage)).small())
+                                .min_size(Vec2::new(30.0, 24.0)),
+                        )
+                        .clicked()
+                    {
+                        let mut chord = String::new();
+                        for b in 0..8u8 {
+                            if f.ui.osk_mods & (1 << b) != 0 {
+                                chord.push_str(&keys::name(0xE0 + b));
+                                chord.push('+');
+                            }
+                        }
+                        chord.push_str(&keys::name(usage));
+                        f.actions.push(Action::Chord(chord));
+                        f.ui.osk_mods = 0;
                     }
                 }
             });
-        }
-        ui.horizontal(|ui| {
-            for name in ["Insert", "Home", "End", "PageUp", "PageDown", "Left", "Up", "Down", "Right", "NumLock", "ScrollLock", "Pause"] {
-                let Some(usage) = keys::parse_key(name) else { continue };
-                if ui.add(egui::Button::new(RichText::new(keys::label(usage)).small()).min_size(Vec2::new(30.0, 24.0))).clicked() {
-                    let mut chord = String::new();
-                    for b in 0..8u8 {
-                        if f.ui.osk_mods & (1 << b) != 0 {
-                            chord.push_str(&keys::name(0xE0 + b));
-                            chord.push('+');
-                        }
-                    }
-                    chord.push_str(&keys::name(usage));
-                    f.actions.push(Action::Chord(chord));
-                    f.ui.osk_mods = 0;
-                }
-            }
+            hint(
+                ui,
+                "Modifiers are sticky: click Ctrl, then Alt, then Delete.",
+            );
         });
-        hint(ui, "Modifiers are sticky: click Ctrl, then Alt, then Delete.");
-    });
     if !open {
         f.ui.osk_open = false;
     }
@@ -1581,45 +2225,89 @@ fn paste_window(ctx: &egui::Context, f: &mut Frame) {
         return;
     }
     let mut open = true;
-    egui::Window::new("Type text into the target").open(&mut open).default_width(420.0).show(ctx, |ui| {
-        ui.add(egui::TextEdit::multiline(&mut f.ui.paste_text).desired_rows(6).desired_width(f32::INFINITY).hint_text("Text to type…"));
-        ui.horizontal(|ui| {
-            ui.label("Target layout");
-            let mut changed = false;
-            egui::ComboBox::from_id_salt("pastelayout").selected_text(f.settings.keyboard.target_layout.label()).show_ui(ui, |ui| {
-                for l in KbLayout::ALL {
-                    changed |= ui.selectable_value(&mut f.settings.keyboard.target_layout, l, l.label()).changed();
+    egui::Window::new("Type text into the target")
+        .open(&mut open)
+        .default_width(420.0)
+        .show(ctx, |ui| {
+            ui.add(
+                egui::TextEdit::multiline(&mut f.ui.paste_text)
+                    .desired_rows(6)
+                    .desired_width(f32::INFINITY)
+                    .hint_text("Text to type…"),
+            );
+            ui.horizontal(|ui| {
+                ui.label("Target layout");
+                let mut changed = false;
+                egui::ComboBox::from_id_salt("pastelayout")
+                    .selected_text(f.settings.keyboard.target_layout.label())
+                    .show_ui(ui, |ui| {
+                        for l in KbLayout::ALL {
+                            changed |= ui
+                                .selectable_value(
+                                    &mut f.settings.keyboard.target_layout,
+                                    l,
+                                    l.label(),
+                                )
+                                .changed();
+                        }
+                    });
+                if changed {
+                    f.actions.push(Action::SettingsChanged);
                 }
             });
-            if changed {
-                f.actions.push(Action::SettingsChanged);
+            let (_, bad) = f
+                .settings
+                .keyboard
+                .target_layout
+                .text_to_strokes(&f.ui.paste_text);
+            if !bad.is_empty() {
+                let list: String = bad.iter().take(12).collect();
+                ui.label(
+                    RichText::new(format!(
+                        "Cannot be typed on this layout (will be skipped): {list}"
+                    ))
+                    .color(WARN)
+                    .small(),
+                );
             }
+            ui.horizontal(|ui| {
+                let busy = f.ui.hid.job.is_some();
+                if ui
+                    .add_enabled(
+                        !busy && f.ui.hid.is_connected() && !f.ui.paste_text.is_empty(),
+                        egui::Button::new("Type"),
+                    )
+                    .clicked()
+                {
+                    f.actions.push(Action::TypeText(f.ui.paste_text.clone()));
+                }
+                if ui
+                    .add_enabled(
+                        !busy && f.ui.hid.is_connected(),
+                        egui::Button::new("Type clipboard"),
+                    )
+                    .clicked()
+                {
+                    f.actions.push(Action::PasteClipboard);
+                }
+                if busy && ui.button("Stop").clicked() {
+                    f.actions.push(Action::CancelJob);
+                }
+                if ui.button("Clear").clicked() {
+                    f.ui.paste_text.clear();
+                }
+            });
+            if let Some(job) = &f.ui.hid.job {
+                ui.add(
+                    egui::ProgressBar::new(job.done as f32 / job.total.max(1) as f32)
+                        .show_percentage(),
+                );
+            }
+            hint(
+                ui,
+                "Text is typed as keystrokes; the text itself is never stored.",
+            );
         });
-        let (_, bad) = f.settings.keyboard.target_layout.text_to_strokes(&f.ui.paste_text);
-        if !bad.is_empty() {
-            let list: String = bad.iter().take(12).collect();
-            ui.label(RichText::new(format!("Cannot be typed on this layout (will be skipped): {list}")).color(WARN).small());
-        }
-        ui.horizontal(|ui| {
-            let busy = f.ui.hid.job.is_some();
-            if ui.add_enabled(!busy && f.ui.hid.is_connected() && !f.ui.paste_text.is_empty(), egui::Button::new("Type")).clicked() {
-                f.actions.push(Action::TypeText(f.ui.paste_text.clone()));
-            }
-            if ui.add_enabled(!busy && f.ui.hid.is_connected(), egui::Button::new("Type clipboard")).clicked() {
-                f.actions.push(Action::PasteClipboard);
-            }
-            if busy && ui.button("Stop").clicked() {
-                f.actions.push(Action::CancelJob);
-            }
-            if ui.button("Clear").clicked() {
-                f.ui.paste_text.clear();
-            }
-        });
-        if let Some(job) = &f.ui.hid.job {
-            ui.add(egui::ProgressBar::new(job.done as f32 / job.total.max(1) as f32).show_percentage());
-        }
-        hint(ui, "Text is typed as keystrokes; the text itself is never stored.");
-    });
     if !open {
         f.ui.paste_open = false;
     }
@@ -1628,7 +2316,9 @@ fn paste_window(ctx: &egui::Context, f: &mut Frame) {
 // ----- dialogs & notifications ----------------------------------------------------------
 
 fn confirm_dialog(ctx: &egui::Context, f: &mut Frame) {
-    let Some((title, detail, action)) = f.ui.confirm.clone() else { return };
+    let Some((title, detail, action)) = f.ui.confirm.clone() else {
+        return;
+    };
     let r = egui::Modal::new(egui::Id::unique("confirm")).show(ctx, |ui| {
         ui.set_max_width(380.0);
         ui.label(RichText::new(&title).strong());

@@ -27,7 +27,10 @@ use kvm_video::VideoState;
 use parking_lot::Mutex;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
-use winit::event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
+use winit::event::{
+    DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause,
+    WindowEvent,
+};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, DeviceEvents, EventLoop, EventLoopProxy};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId, WindowLevel};
@@ -64,12 +67,17 @@ pub struct Capture {
     /// pointer position (physical pixels) and draw a local cursor.
     pub virtual_pointer: Option<(f64, f64)>,
     pub keyboard_grab: Option<&'static str>,
-    pub started: Instant,
 }
 
 impl Default for Capture {
     fn default() -> Self {
-        Self { active: false, grab: Grab::None, mode: MouseMode::Absolute, virtual_pointer: None, keyboard_grab: None, started: Instant::now() }
+        Self {
+            active: false,
+            grab: Grab::None,
+            mode: MouseMode::Absolute,
+            virtual_pointer: None,
+            keyboard_grab: None,
+        }
     }
 }
 
@@ -128,7 +136,9 @@ pub fn run(args: Args) -> Result<(), String> {
         use winit::platform::macos::EventLoopBuilderExtMacOS;
         builder.with_default_menu(false);
     }
-    let event_loop = builder.build().map_err(|e| format!("cannot start the windowing system: {e}"))?;
+    let event_loop = builder
+        .build()
+        .map_err(|e| format!("cannot start the windowing system: {e}"))?;
     event_loop.listen_device_events(DeviceEvents::WhenFocused);
     let mut app = App::new(args, event_loop.create_proxy());
     event_loop.run_app(&mut app).map_err(|e| e.to_string())
@@ -138,7 +148,9 @@ fn settings_path(args: &Args) -> PathBuf {
     if let Some(p) = &args.settings_path {
         return p.clone();
     }
-    let dir = crate::project_dirs().map(|d| d.config_dir().to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
+    let dir = crate::project_dirs()
+        .map(|d| d.config_dir().to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."));
     match &args.session {
         Some(s) => dir.join(format!("settings-{}.toml", sanitize(s))),
         None => dir.join("settings.toml"),
@@ -146,7 +158,15 @@ fn settings_path(args: &Args) -> PathBuf {
 }
 
 fn sanitize(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
+    s.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 impl App {
@@ -188,8 +208,15 @@ impl App {
         if args.demo {
             ui.toast("Demo mode: the capture card and HID controller are simulated.".into());
         }
-        let filter = ShortcutFilter::new(settings.keyboard.release_shortcut, settings.keyboard.esc_hold_release, settings.keyboard.esc_hold_ms);
-        let view = View { mode: settings.video.scale_mode, ..Default::default() };
+        let filter = ShortcutFilter::new(
+            settings.keyboard.release_shortcut,
+            settings.keyboard.esc_hold_release,
+            settings.keyboard.esc_hold_ms,
+        );
+        let view = View {
+            mode: settings.video.scale_mode,
+            ..Default::default()
+        };
         let exit_at = args.exit_after.map(|s| start + Duration::from_secs_f64(s));
         Self {
             args,
@@ -273,7 +300,9 @@ impl App {
         if self.capture.active {
             return;
         }
-        let Some(window) = self.window.clone() else { return };
+        let Some(window) = self.window.clone() else {
+            return;
+        };
         let hid = self.session.hid.status();
         if !hid.is_connected() {
             self.ui.toast(match hid.state {
@@ -305,26 +334,44 @@ impl App {
             }
         };
         let virtual_pointer = if mode == MouseMode::Absolute && grab == Grab::Locked {
-            Some(self.pointer.or_else(|| self.placement.map(|p| {
-                let r = p.visible_rect();
-                (r.x + r.w / 2.0, r.y + r.h / 2.0)
-            })).unwrap_or((0.0, 0.0)))
+            Some(
+                self.pointer
+                    .or_else(|| {
+                        self.placement.map(|p| {
+                            let r = p.visible_rect();
+                            (r.x + r.w / 2.0, r.y + r.h / 2.0)
+                        })
+                    })
+                    .unwrap_or((0.0, 0.0)),
+            )
         } else {
             None
         };
-        let hide = mode == MouseMode::Relative || virtual_pointer.is_some() || self.settings.mouse.hide_cursor_absolute;
+        let hide = mode == MouseMode::Relative
+            || virtual_pointer.is_some()
+            || self.settings.mouse.hide_cursor_absolute;
         window.set_cursor_visible(!hide);
         if mode == MouseMode::Relative && grab == Grab::Confined {
             self.recenter_pointer();
         }
-        let keyboard_grab = if self.settings.keyboard.capture_system_shortcuts { self.kb_grab.grab(&window) } else { None };
+        let keyboard_grab = if self.settings.keyboard.capture_system_shortcuts {
+            self.kb_grab.grab(&window)
+        } else {
+            None
+        };
         self.filter = ShortcutFilter::new(
             self.settings.keyboard.release_shortcut,
             self.settings.keyboard.esc_hold_release,
             self.settings.keyboard.esc_hold_ms,
         );
         self.held.clear();
-        self.capture = Capture { active: true, grab, mode, virtual_pointer, keyboard_grab, started: Instant::now() };
+        self.capture = Capture {
+            active: true,
+            grab,
+            mode,
+            virtual_pointer,
+            keyboard_grab,
+        };
         log::info!("capture started: {mode:?}, pointer {grab:?}, keyboard grab {keyboard_grab:?}");
         self.ui.capture_hint_until = Some(Instant::now() + Duration::from_secs(4));
         self.request_redraw();
@@ -356,7 +403,10 @@ impl App {
     fn recenter_pointer(&self) {
         if let Some(w) = &self.window {
             let s = w.inner_size();
-            let _ = w.set_cursor_position(PhysicalPosition::new(s.width as f64 / 2.0, s.height as f64 / 2.0));
+            let _ = w.set_cursor_position(PhysicalPosition::new(
+                s.width as f64 / 2.0,
+                s.height as f64 / 2.0,
+            ));
         }
     }
 
@@ -367,7 +417,9 @@ impl App {
             self.session.hid.input(InputEvent::Media { key: m, down });
             return;
         }
-        let Some(usage) = crate::keymap::usage(code) else { return };
+        let Some(usage) = crate::keymap::usage(code) else {
+            return;
+        };
         if down {
             self.held.insert(code);
         } else {
@@ -376,12 +428,17 @@ impl App {
         // macOS reports Caps Lock as a toggle (press when turned on, release
         // when turned off); every physical tap must be a full tap.
         if cfg!(target_os = "macos") && code == KeyCode::CapsLock {
-            self.session.hid.input(InputEvent::Key { usage: u::CAPS_LOCK, down: true });
-            self.session.hid.input(InputEvent::Key { usage: u::CAPS_LOCK, down: false });
+            self.session.hid.input(InputEvent::Key {
+                usage: u::CAPS_LOCK,
+                down: true,
+            });
+            self.session.hid.input(InputEvent::Key {
+                usage: u::CAPS_LOCK,
+                down: false,
+            });
             return;
         }
         let action = self.filter.key(usage, down, Instant::now());
-        log::trace!("key {code:?} usage {usage:#04x} down={down} -> {action:?}");
         self.apply_filter_action(action);
     }
 
@@ -390,7 +447,10 @@ impl App {
             FilterAction::Forward(events) => {
                 let map = self.settings.keyboard.modifier_mapping;
                 for (usage, down) in events {
-                    self.session.hid.input(InputEvent::Key { usage: map.map(usage), down });
+                    self.session.hid.input(InputEvent::Key {
+                        usage: map.map(usage),
+                        down,
+                    });
                 }
             }
             FilterAction::Release => self.release_capture("release shortcut"),
@@ -420,8 +480,14 @@ impl App {
         // winit: positive x = content moves right (scrolling left). Our
         // convention: positive x = scroll right, positive y = scroll up.
         match delta {
-            MouseScrollDelta::LineDelta(x, y) => ScrollInput::Lines { x: -(x as f64), y: y as f64 },
-            MouseScrollDelta::PixelDelta(p) => ScrollInput::Pixels { x: -p.x / scale, y: p.y / scale },
+            MouseScrollDelta::LineDelta(x, y) => ScrollInput::Lines {
+                x: -(x as f64),
+                y: y as f64,
+            },
+            MouseScrollDelta::PixelDelta(p) => ScrollInput::Pixels {
+                x: -p.x / scale,
+                y: p.y / scale,
+            },
         }
     }
 
@@ -431,7 +497,17 @@ impl App {
             return false;
         }
         match event {
-            WindowEvent::KeyboardInput { event: KeyEvent { physical_key, state, repeat, .. }, is_synthetic, .. } => {
+            WindowEvent::KeyboardInput {
+                event:
+                    KeyEvent {
+                        physical_key,
+                        state,
+                        repeat,
+                        ..
+                    },
+                is_synthetic,
+                ..
+            } => {
                 if *is_synthetic || *repeat {
                     return true; // the target produces its own auto-repeat
                 }
@@ -445,27 +521,36 @@ impl App {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.pointer = Some((position.x, position.y));
-                if self.capture.mode == MouseMode::Absolute && self.capture.virtual_pointer.is_none() {
+                if self.capture.mode == MouseMode::Absolute
+                    && self.capture.virtual_pointer.is_none()
+                {
                     self.pointer_abs(position.x, position.y);
                 }
                 true
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 if let Some(b) = Self::map_button(*button) {
-                    self.session.hid.input(InputEvent::Button { button: b, down: *state == ElementState::Pressed });
+                    self.session.hid.input(InputEvent::Button {
+                        button: b,
+                        down: *state == ElementState::Pressed,
+                    });
                 }
                 true
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let scale = self.window().map_or(1.0, |w| w.scale_factor());
-                self.session.hid.input(InputEvent::Scroll(Self::scroll_input(*delta, scale)));
+                self.session
+                    .hid
+                    .input(InputEvent::Scroll(Self::scroll_input(*delta, scale)));
                 true
             }
             WindowEvent::ModifiersChanged(m) => {
                 self.modifiers = m.state();
                 true
             }
-            WindowEvent::CursorLeft { .. } | WindowEvent::CursorEntered { .. } | WindowEvent::Ime(_) => true,
+            WindowEvent::CursorLeft { .. }
+            | WindowEvent::CursorEntered { .. }
+            | WindowEvent::Ime(_) => true,
             _ => false,
         }
     }
@@ -474,10 +559,16 @@ impl App {
 
     fn local_shortcut(&mut self, event_loop: &ActiveEventLoop, code: KeyCode) -> bool {
         let m = self.modifiers;
-        let primary = if cfg!(target_os = "macos") { m.super_key() } else { m.control_key() };
+        let primary = if cfg!(target_os = "macos") {
+            m.super_key()
+        } else {
+            m.control_key()
+        };
         match code {
             KeyCode::F11 => self.toggle_fullscreen(),
-            KeyCode::KeyF if cfg!(target_os = "macos") && m.super_key() && m.control_key() => self.toggle_fullscreen(),
+            KeyCode::KeyF if cfg!(target_os = "macos") && m.super_key() && m.control_key() => {
+                self.toggle_fullscreen()
+            }
             KeyCode::Escape if self.fullscreen && !m.shift_key() => self.toggle_fullscreen(),
             KeyCode::KeyS if primary && m.shift_key() => self.screenshot(),
             KeyCode::KeyR if primary && m.shift_key() => self.toggle_recording(),
@@ -505,7 +596,10 @@ impl App {
     fn zoom(&mut self, factor: f64) {
         if let (Some(p), Some((fw, fh))) = (self.placement, self.video_size) {
             let vp = p.viewport;
-            let (cx, cy) = self.pointer.filter(|&(x, y)| vp.contains(x, y)).unwrap_or((vp.x + vp.w / 2.0, vp.y + vp.h / 2.0));
+            let (cx, cy) = self
+                .pointer
+                .filter(|&(x, y)| vp.contains(x, y))
+                .unwrap_or((vp.x + vp.w / 2.0, vp.y + vp.h / 2.0));
             coords::zoom_at(&mut self.view, vp, fw, fh, cx, cy, factor);
         }
     }
@@ -515,7 +609,9 @@ impl App {
             .general
             .screenshot_dir
             .clone()
-            .or_else(|| directories::UserDirs::new().and_then(|u| u.picture_dir().map(|p| p.join("DezKVM"))))
+            .or_else(|| {
+                directories::UserDirs::new().and_then(|u| u.picture_dir().map(|p| p.join("DezKVM")))
+            })
             .unwrap_or_else(|| PathBuf::from("."))
     }
 
@@ -524,7 +620,9 @@ impl App {
             .general
             .recording_dir
             .clone()
-            .or_else(|| directories::UserDirs::new().and_then(|u| u.video_dir().map(|p| p.join("DezKVM"))))
+            .or_else(|| {
+                directories::UserDirs::new().and_then(|u| u.video_dir().map(|p| p.join("DezKVM")))
+            })
             .unwrap_or_else(|| PathBuf::from("."))
     }
 
@@ -542,7 +640,8 @@ impl App {
         let result = self.ui.background_result.clone();
         // Encode off the UI thread.
         std::thread::spawn(move || {
-            let r = std::fs::create_dir_all(&dir).and_then(|_| kvm_video::record::write_png(&path, &rgb, w, h));
+            let r = std::fs::create_dir_all(&dir)
+                .and_then(|_| kvm_video::record::write_png(&path, &rgb, w, h));
             *result.lock() = Some(match r {
                 Ok(()) => format!("Screenshot saved: {}", path.display()),
                 Err(e) => format!("Screenshot failed: {e}"),
@@ -558,10 +657,13 @@ impl App {
         }
         let dir = self.recording_dir();
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            self.ui.toast(format!("Cannot create {}: {e}", dir.display()));
+            self.ui
+                .toast(format!("Cannot create {}: {e}", dir.display()));
             return;
         }
-        self.session.video.start_recording(dir.join(kvm_video::record::timestamped_name("DezKVM", "avi")));
+        self.session
+            .video
+            .start_recording(dir.join(kvm_video::record::timestamped_name("DezKVM", "avi")));
     }
 
     pub fn paste_clipboard(&mut self) {
@@ -583,22 +685,27 @@ impl App {
     }
 
     fn apply_hid_options(&mut self) {
-        self.session.hid.control(Control::SetOptions(session::hid_options(&self.settings)));
+        self.session
+            .hid
+            .control(Control::SetOptions(session::hid_options(&self.settings)));
     }
 
-    fn handle_action(&mut self, event_loop: &ActiveEventLoop, a: Action) {
+    fn handle_action(&mut self, a: Action) {
         match a {
             Action::ToggleFullscreen => self.toggle_fullscreen(),
             Action::SetAlwaysOnTop(on) => {
                 self.settings.general.always_on_top = on;
                 if let Some(w) = &self.window {
-                    w.set_window_level(if on { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal });
+                    w.set_window_level(if on {
+                        WindowLevel::AlwaysOnTop
+                    } else {
+                        WindowLevel::Normal
+                    });
                 }
                 self.mark_settings_dirty();
             }
             Action::Screenshot => self.screenshot(),
             Action::ToggleRecording => self.toggle_recording(),
-            Action::Capture => self.start_capture(),
             Action::SelectSerial(r) => {
                 self.settings.hid.device = Some(r.clone());
                 self.session.hid.control(Control::Connect(r));
@@ -611,7 +718,9 @@ impl App {
                 self.settings.video.width = None;
                 self.settings.video.height = None;
                 self.settings.video.fps = None;
-                self.session.video.request(session::video_request(&self.settings, true));
+                self.session
+                    .video
+                    .request(session::video_request(&self.settings, true));
                 self.mark_settings_dirty();
             }
             Action::SelectMode(m) => {
@@ -620,15 +729,24 @@ impl App {
                 self.settings.video.fps = m.map(|m| m.fps).filter(|&f| f > 0);
                 self.settings.video.format = match m.map(|m| m.format) {
                     None => kvm_core::settings::FormatPreference::Auto,
-                    Some(kvm_video::PixelFormat::Mjpeg) => kvm_core::settings::FormatPreference::Mjpeg,
-                    Some(kvm_video::PixelFormat::Nv12) => kvm_core::settings::FormatPreference::Nv12,
+                    Some(kvm_video::PixelFormat::Mjpeg) => {
+                        kvm_core::settings::FormatPreference::Mjpeg
+                    }
+                    Some(kvm_video::PixelFormat::Nv12) => {
+                        kvm_core::settings::FormatPreference::Nv12
+                    }
                     Some(_) => kvm_core::settings::FormatPreference::Yuyv,
                 };
-                self.session.video.request(session::video_request(&self.settings, true));
+                self.session
+                    .video
+                    .request(session::video_request(&self.settings, true));
                 self.mark_settings_dirty();
             }
             Action::RescanVideo => self.session.video.rescan(),
-            Action::RestartVideo => self.session.video.request(session::video_request(&self.settings, true)),
+            Action::RestartVideo => self
+                .session
+                .video
+                .request(session::video_request(&self.settings, true)),
             Action::StopVideo => self.session.video.stop(),
             Action::Chord(s) => match macros::parse(&s) {
                 Ok(steps) => self.run_steps(s, steps),
@@ -638,7 +756,9 @@ impl App {
                 if let Some(m) = self.settings.macros.get(i).cloned() {
                     match macros::parse(&m.script) {
                         Ok(steps) => self.run_steps(m.name.clone(), steps),
-                        Err(e) => self.ui.toast(format!("Macro '{}' has an error: {e}", m.name)),
+                        Err(e) => self
+                            .ui
+                            .toast(format!("Macro '{}' has an error: {e}", m.name)),
                     }
                 }
             }
@@ -648,8 +768,13 @@ impl App {
             Action::ReleaseAll => self.session.hid.input(InputEvent::ReleaseAll),
             Action::OskKey(usage, down) => self.session.hid.input(InputEvent::Key { usage, down }),
             Action::Media(m) => {
-                self.session.hid.input(InputEvent::Media { key: m, down: true });
-                self.session.hid.input(InputEvent::Media { key: m, down: false });
+                self.session
+                    .hid
+                    .input(InputEvent::Media { key: m, down: true });
+                self.session.hid.input(InputEvent::Media {
+                    key: m,
+                    down: false,
+                });
             }
             Action::Acpi(k) => self.session.hid.input(InputEvent::Acpi(k)),
             Action::SetMouseMode(m) => {
@@ -664,7 +789,10 @@ impl App {
                 self.mark_settings_dirty();
             }
             Action::VideoSettingsChanged => {
-                self.session.video.request(session::video_request(&self.settings, self.settings.video.device.is_some()));
+                self.session.video.request(session::video_request(
+                    &self.settings,
+                    self.settings.video.device.is_some(),
+                ));
                 self.mark_settings_dirty();
             }
             Action::AudioChanged => {
@@ -707,12 +835,13 @@ impl App {
                         self.session.hid.control(Control::Connect(s));
                     }
                     self.apply_hid_options();
-                    self.session.video.request(session::video_request(&self.settings, true));
+                    self.session
+                        .video
+                        .request(session::video_request(&self.settings, true));
                     self.mark_settings_dirty();
                     self.ui.toast(format!("Profile '{}' applied.", p.name));
                 }
             }
-            Action::Quit => event_loop.exit(),
         }
         self.request_redraw();
     }
@@ -727,10 +856,15 @@ impl App {
     }
 
     fn spawn_new_window(&mut self) {
-        let Ok(exe) = std::env::current_exe() else { return };
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
         let n = (2..100)
             .find(|n| {
-                let p = settings_path(&Args { session: Some(format!("session{n}")), ..Default::default() });
+                let p = settings_path(&Args {
+                    session: Some(format!("session{n}")),
+                    ..Default::default()
+                });
                 !p.exists() || !self.ui.spawned_sessions.contains(n)
             })
             .unwrap_or(2);
@@ -741,7 +875,9 @@ impl App {
             cmd.arg("--demo");
         }
         match cmd.spawn() {
-            Ok(_) => self.ui.toast(format!("Opened session {n} in a new window. Devices in use here are skipped there.")),
+            Ok(_) => self.ui.toast(format!(
+                "Opened session {n} in a new window. Devices in use here are skipped there."
+            )),
             Err(e) => self.ui.toast(format!("Cannot open a new window: {e}")),
         }
     }
@@ -773,21 +909,33 @@ impl App {
         }
         // Losing the controller ends capture (the target can no longer be
         // controlled, and the user must get their pointer back).
-        if self.capture.active && matches!(hid.state, LinkState::Searching | LinkState::Disconnected) {
+        if self.capture.active
+            && matches!(hid.state, LinkState::Searching | LinkState::Disconnected)
+        {
             self.release_capture("HID controller lost");
-            self.ui.toast("HID controller disconnected — input released.".into());
+            self.ui
+                .toast("HID controller disconnected — input released.".into());
         }
         let video = self.session.video.status();
         if video.open_serial != self.last_video_serial && video.state == VideoState::Streaming {
             self.last_video_serial = video.open_serial;
             if let Some(d) = &video.device {
-                if !self.args.demo && d.id != kvm_video::backend::MOCK_ID && self.settings.video.device.as_ref() != Some(d) {
+                if !self.args.demo
+                    && d.id != kvm_video::backend::MOCK_ID
+                    && self.settings.video.device.as_ref() != Some(d)
+                {
                     self.settings.video.device = Some(d.clone());
                     self.mark_settings_dirty();
                 }
             }
             #[cfg(feature = "audio")]
-            if self.settings.audio.enabled && self.session.audio.as_ref().is_some_and(|a| !a.status().running) {
+            if self.settings.audio.enabled
+                && self
+                    .session
+                    .audio
+                    .as_ref()
+                    .is_some_and(|a| !a.status().running)
+            {
                 self.session.restart_audio(&self.settings);
             }
         }
@@ -795,14 +943,20 @@ impl App {
         self.ui.video = video;
         #[cfg(feature = "audio")]
         {
-            self.ui.audio = self.session.audio.as_ref().map(|a| (a.status(), a.take_peak()));
+            self.ui.audio = self
+                .session
+                .audio
+                .as_ref()
+                .map(|a| (a.status(), a.take_peak()));
         }
     }
 
     // ----- rendering ---------------------------------------------------------
 
     fn render(&mut self) {
-        let Some(window) = self.window.clone() else { return };
+        let Some(window) = self.window.clone() else {
+            return;
+        };
         // Newest video frame, if any.
         if let Some(frame) = self.session.video.take_frame() {
             if let Some(g) = self.gfx.as_mut() {
@@ -814,7 +968,10 @@ impl App {
                     if self.stats.startup_to_first_frame.is_none() {
                         let t = self.start.elapsed();
                         self.stats.startup_to_first_frame = Some(t);
-                        log::info!("first video frame displayed {:.0} ms after start", t.as_secs_f64() * 1000.0);
+                        log::info!(
+                            "first video frame displayed {:.0} ms after start",
+                            t.as_secs_f64() * 1000.0
+                        );
                     }
                 }
             }
@@ -828,15 +985,23 @@ impl App {
             self.stats.display_fps = self.stats.fps_window.1 as f32 / win.as_secs_f32();
             self.stats.fps_window = (Instant::now(), 0);
         }
-        let video_ok = matches!(self.ui.video.state, VideoState::Streaming | VideoState::NoSignal | VideoState::Stalled);
-        if !video_ok && self.gfx.as_ref().is_some_and(|g| g.has_video()) && self.ui.video.mode.is_none() {
+        let video_ok = matches!(
+            self.ui.video.state,
+            VideoState::Streaming | VideoState::NoSignal | VideoState::Stalled
+        );
+        if !video_ok
+            && self.gfx.as_ref().is_some_and(|g| g.has_video())
+            && self.ui.video.mode.is_none()
+        {
             if let Some(g) = self.gfx.as_mut() {
                 g.clear_video();
             }
             self.video_size = None;
         }
 
-        let Some(state) = self.egui_state.as_mut() else { return };
+        let Some(state) = self.egui_state.as_mut() else {
+            return;
+        };
         let raw = state.take_egui_input(&window);
         let ppp = self.egui_ctx.pixels_per_point();
         let mut actions = Vec::new();
@@ -857,7 +1022,12 @@ impl App {
                 pointer: self.pointer,
                 video_size: self.video_size,
                 has_video: video_ok && self.video_size.is_some(),
-                gpu: self.gfx.as_ref().map(|g| format!("{} ({:?}, {:?})", g.adapter_info.name, g.adapter_info.backend, g.present_mode)),
+                gpu: self.gfx.as_ref().map(|g| {
+                    format!(
+                        "{} ({:?}, {:?})",
+                        g.adapter_info.name, g.adapter_info.backend, g.present_mode
+                    )
+                }),
                 actions: &mut actions,
                 viewport_out: None,
             };
@@ -867,7 +1037,9 @@ impl App {
         };
         let (mut full_output, viewport) = full;
         state.handle_platform_output(&window, full_output.platform_output);
-        let paint_jobs = self.egui_ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
+        let paint_jobs = self
+            .egui_ctx
+            .tessellate(full_output.shapes, full_output.pixels_per_point);
         // The video sits under egui's (transparent) central panel, so "over
         // egui" means over a window, popup or other floating layer, or egui
         // is busy with the pointer (dragging a slider...).
@@ -877,7 +1049,12 @@ impl App {
         let ppp = if ppp > 0.0 { ppp as f64 } else { 1.0 };
         self.placement = match (viewport, self.video_size) {
             (Some(r), Some((fw, fh))) if video_ok => {
-                let vp = Rect::new(r.min.x as f64 * ppp, r.min.y as f64 * ppp, r.width() as f64 * ppp, r.height() as f64 * ppp);
+                let vp = Rect::new(
+                    r.min.x as f64 * ppp,
+                    r.min.y as f64 * ppp,
+                    r.width() as f64 * ppp,
+                    r.height() as f64 * ppp,
+                );
                 self.view.clamp();
                 self.view.place(vp, fw, fh)
             }
@@ -885,11 +1062,28 @@ impl App {
         };
         let video_rect = self.placement.map(|p| (p.frame_rect, p.visible_rect()));
         let v = &self.settings.video;
-        let adjust = Adjust { brightness: v.brightness, contrast: v.contrast, saturation: v.saturation, gamma: v.gamma };
-        let bg = if self.egui_ctx.global_style().visuals.dark_mode { [0.02, 0.02, 0.025] } else { [0.08, 0.08, 0.09] };
+        let adjust = Adjust {
+            brightness: v.brightness,
+            contrast: v.contrast,
+            saturation: v.saturation,
+            gamma: v.gamma,
+        };
+        let bg = if self.egui_ctx.global_style().visuals.dark_mode {
+            [0.02, 0.02, 0.025]
+        } else {
+            [0.08, 0.08, 0.09]
+        };
         let smooth = self.settings.video.smooth_scaling;
         if let Some(g) = self.gfx.as_mut() {
-            match g.render(video_rect, smooth, adjust, bg, &paint_jobs, std::mem::take(&mut full_output.textures_delta), full_output.pixels_per_point) {
+            match g.render(
+                video_rect,
+                smooth,
+                adjust,
+                bg,
+                &paint_jobs,
+                std::mem::take(&mut full_output.textures_delta),
+                full_output.pixels_per_point,
+            ) {
                 FrameOutcome::Retry => window.request_redraw(),
                 FrameOutcome::Presented | FrameOutcome::Skipped => {}
             }
@@ -897,7 +1091,10 @@ impl App {
         if self.stats.startup_to_window.is_none() {
             let t = self.start.elapsed();
             self.stats.startup_to_window = Some(t);
-            log::info!("first window frame presented {:.0} ms after start", t.as_secs_f64() * 1000.0);
+            log::info!(
+                "first window frame presented {:.0} ms after start",
+                t.as_secs_f64() * 1000.0
+            );
         }
         for a in actions {
             self.pending_actions.push(a);
@@ -918,16 +1115,20 @@ impl App {
     fn pointer_over_ui(&self) -> bool {
         let over_floating = self.pointer.and_then(|(x, y)| {
             let ppp = self.egui_ctx.pixels_per_point().max(0.1);
-            self.egui_ctx.layer_id_at(egui::pos2(x as f32 / ppp, y as f32 / ppp))
+            self.egui_ctx
+                .layer_id_at(egui::pos2(x as f32 / ppp, y as f32 / ppp))
         });
-        self.egui_ctx.egui_is_using_pointer() || over_floating.is_some_and(|l| l.order != egui::Order::Background)
+        self.egui_ctx.egui_is_using_pointer()
+            || over_floating.is_some_and(|l| l.order != egui::Order::Background)
     }
 
     fn apply_theme(&mut self, system: Option<winit::window::Theme>) {
         let dark = match self.settings.general.theme {
             Theme::Dark => true,
             Theme::Light => false,
-            Theme::System => system.map(|t| t == winit::window::Theme::Dark).unwrap_or(true),
+            Theme::System => system
+                .map(|t| t == winit::window::Theme::Dark)
+                .unwrap_or(true),
         };
         ui::apply_style(&self.egui_ctx, dark);
     }
@@ -974,14 +1175,25 @@ impl ApplicationHandler<UserEvent> for App {
             Some(s) => format!("{} — {s}", crate::APP_NAME),
             None => crate::APP_NAME.to_string(),
         };
-        let title = if self.args.demo { format!("{title} (demo)") } else { title };
+        let title = if self.args.demo {
+            format!("{title} (demo)")
+        } else {
+            title
+        };
         let attrs = Window::default_attributes()
             .with_title(title)
-            .with_inner_size(LogicalSize::new(self.settings.window.width as f64, self.settings.window.height as f64))
+            .with_inner_size(LogicalSize::new(
+                self.settings.window.width as f64,
+                self.settings.window.height as f64,
+            ))
             .with_min_inner_size(LogicalSize::new(480.0, 320.0))
             .with_maximized(self.settings.window.maximized)
             .with_window_icon(window_icon())
-            .with_window_level(if self.settings.general.always_on_top { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal });
+            .with_window_level(if self.settings.general.always_on_top {
+                WindowLevel::AlwaysOnTop
+            } else {
+                WindowLevel::Normal
+            });
         let window = match event_loop.create_window(attrs) {
             Ok(w) => Arc::new(w),
             Err(e) => {
@@ -999,7 +1211,10 @@ impl ApplicationHandler<UserEvent> for App {
                 return;
             }
         }
-        let max_tex = self.gfx.as_ref().map(|g| g.device.limits().max_texture_dimension_2d as usize);
+        let max_tex = self
+            .gfx
+            .as_ref()
+            .map(|g| g.device.limits().max_texture_dimension_2d as usize);
         self.egui_state = Some(egui_winit::State::new(
             self.egui_ctx.clone(),
             egui::ViewportId::ROOT,
@@ -1034,21 +1249,29 @@ impl ApplicationHandler<UserEvent> for App {
         if let DeviceEvent::MouseMotion { delta } = event {
             match self.capture.mode {
                 MouseMode::Relative => {
-                    self.session.hid.input(InputEvent::MoveRel { dx: delta.0, dy: delta.1 });
+                    self.session.hid.input(InputEvent::MoveRel {
+                        dx: delta.0,
+                        dy: delta.1,
+                    });
                     if self.capture.grab == Grab::Confined {
                         // Keep the hidden pointer away from the edges; the
                         // deltas themselves come from raw input.
                         if let (Some(w), Some((x, y))) = (self.window.as_ref(), self.pointer) {
                             let s = w.inner_size();
                             let (mx, my) = (s.width as f64 * 0.25, s.height as f64 * 0.25);
-                            if x < mx || y < my || x > s.width as f64 - mx || y > s.height as f64 - my {
+                            if x < mx
+                                || y < my
+                                || x > s.width as f64 - mx
+                                || y > s.height as f64 - my
+                            {
                                 self.recenter_pointer();
                             }
                         }
                     }
                 }
                 MouseMode::Absolute => {
-                    if let (Some((x, y)), Some(p)) = (self.capture.virtual_pointer, self.placement) {
+                    if let (Some((x, y)), Some(p)) = (self.capture.virtual_pointer, self.placement)
+                    {
                         let scale = self.window().map_or(1.0, |w| w.scale_factor());
                         let r = p.visible_rect();
                         let nx = (x + delta.0 * scale).clamp(r.x, r.x + r.w - 1.0);
@@ -1090,7 +1313,7 @@ impl ApplicationHandler<UserEvent> for App {
                 self.render();
                 let actions = std::mem::take(&mut self.pending_actions);
                 for a in actions {
-                    self.handle_action(event_loop, a);
+                    self.handle_action(a);
                 }
                 return;
             }
@@ -1103,7 +1326,9 @@ impl ApplicationHandler<UserEvent> for App {
         }
 
         // Released: the UI gets the event first.
-        let Some(window) = self.window.clone() else { return };
+        let Some(window) = self.window.clone() else {
+            return;
+        };
         let response = match self.egui_state.as_mut() {
             Some(s) => s.on_window_event(&window, &event),
             None => return,
@@ -1120,7 +1345,9 @@ impl ApplicationHandler<UserEvent> for App {
                 if self.settings.mouse.absolute_hover
                     && self.settings.mouse.mode == MouseMode::Absolute
                     && !self.egui_wants_pointer
-                    && self.placement.is_some_and(|p| p.to_normalized(pos.0, pos.1).is_some())
+                    && self
+                        .placement
+                        .is_some_and(|p| p.to_normalized(pos.0, pos.1).is_some())
                     && self.ui.hid.is_connected()
                 {
                     self.pointer_abs(pos.0, pos.1);
@@ -1128,15 +1355,23 @@ impl ApplicationHandler<UserEvent> for App {
                 if self.fullscreen && self.settings.general.autohide_toolbar_fullscreen {
                     let near_top = position.y < 8.0 * window.scale_factor();
                     if near_top != self.ui.reveal_toolbar {
-                        self.ui.reveal_toolbar = near_top || self.ui.reveal_toolbar && position.y < 60.0 * window.scale_factor();
+                        self.ui.reveal_toolbar = near_top
+                            || self.ui.reveal_toolbar && position.y < 60.0 * window.scale_factor();
                         window.request_redraw();
                     }
                 }
             }
             WindowEvent::CursorLeft { .. } => self.pointer = None,
-            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } => {
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button,
+                ..
+            } => {
                 self.egui_wants_pointer = self.pointer_over_ui();
-                let over_video = self.pointer.and_then(|(x, y)| self.placement.and_then(|p| p.to_normalized(x, y))).is_some();
+                let over_video = self
+                    .pointer
+                    .and_then(|(x, y)| self.placement.and_then(|p| p.to_normalized(x, y)))
+                    .is_some();
                 if over_video && !self.egui_wants_pointer && *button == MouseButton::Left {
                     let absolute = self.settings.mouse.mode == MouseMode::Absolute;
                     self.start_capture();
@@ -1145,13 +1380,23 @@ impl ApplicationHandler<UserEvent> for App {
                         if let Some((x, y)) = self.pointer {
                             self.pointer_abs(x, y);
                         }
-                        self.session.hid.input(InputEvent::Button { button: HidButton::Left, down: true });
+                        self.session.hid.input(InputEvent::Button {
+                            button: HidButton::Left,
+                            down: true,
+                        });
                     }
                 }
             }
             WindowEvent::MouseWheel { delta, .. } if !self.pointer_over_ui() => {
-                let over_video = self.pointer.and_then(|(x, y)| self.placement.and_then(|p| p.to_normalized(x, y))).is_some();
-                let primary = if cfg!(target_os = "macos") { self.modifiers.super_key() } else { self.modifiers.control_key() };
+                let over_video = self
+                    .pointer
+                    .and_then(|(x, y)| self.placement.and_then(|p| p.to_normalized(x, y)))
+                    .is_some();
+                let primary = if cfg!(target_os = "macos") {
+                    self.modifiers.super_key()
+                } else {
+                    self.modifiers.control_key()
+                };
                 if over_video && primary {
                     let dy = match delta {
                         MouseScrollDelta::LineDelta(_, y) => *y as f64,
@@ -1168,14 +1413,26 @@ impl ApplicationHandler<UserEvent> for App {
                         coords::pan_by(&mut self.view, p.viewport, fw, fh, dx, dy);
                         window.request_redraw();
                     }
-                } else if over_video && self.settings.mouse.absolute_hover && self.ui.hid.is_connected() {
+                } else if over_video
+                    && self.settings.mouse.absolute_hover
+                    && self.ui.hid.is_connected()
+                {
                     let scale = window.scale_factor();
-                    self.session.hid.input(InputEvent::Scroll(Self::scroll_input(*delta, scale)));
+                    self.session
+                        .hid
+                        .input(InputEvent::Scroll(Self::scroll_input(*delta, scale)));
                 }
             }
-            WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), state: ElementState::Pressed, repeat: false, .. }, .. }
-                if !response.consumed && !self.egui_ctx.egui_wants_keyboard_input() =>
-            {
+            WindowEvent::KeyboardInput {
+                event:
+                    KeyEvent {
+                        physical_key: PhysicalKey::Code(code),
+                        state: ElementState::Pressed,
+                        repeat: false,
+                        ..
+                    },
+                ..
+            } if !response.consumed && !self.egui_ctx.egui_wants_keyboard_input() => {
                 self.local_shortcut(event_loop, *code);
             }
             _ => {}

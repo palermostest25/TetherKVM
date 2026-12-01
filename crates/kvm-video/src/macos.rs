@@ -18,15 +18,16 @@ use objc2::rc::{autoreleasepool, Retained};
 use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::{define_class, msg_send, AnyThread, DefinedClass};
 use objc2_av_foundation::{
-    AVAuthorizationStatus, AVCaptureConnection, AVCaptureDevice, AVCaptureDeviceFormat, AVCaptureDeviceInput,
-    AVCaptureOutput, AVCaptureSession, AVCaptureVideoDataOutput, AVCaptureVideoDataOutputSampleBufferDelegate,
-    AVMediaTypeVideo,
+    AVAuthorizationStatus, AVCaptureConnection, AVCaptureDevice, AVCaptureDeviceFormat,
+    AVCaptureDeviceInput, AVCaptureOutput, AVCaptureSession, AVCaptureVideoDataOutput,
+    AVCaptureVideoDataOutputSampleBufferDelegate, AVMediaTypeVideo,
 };
 use objc2_core_media::{CMSampleBuffer, CMTime, CMVideoFormatDescriptionGetDimensions};
 use objc2_core_video::{
-    kCVPixelBufferPixelFormatTypeKey, CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBaseAddressOfPlane,
-    CVPixelBufferGetBytesPerRow, CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferGetHeight,
-    CVPixelBufferGetHeightOfPlane, CVPixelBufferGetPixelFormatType, CVPixelBufferGetWidth, CVPixelBufferIsPlanar,
+    kCVPixelBufferPixelFormatTypeKey, CVPixelBuffer, CVPixelBufferGetBaseAddress,
+    CVPixelBufferGetBaseAddressOfPlane, CVPixelBufferGetBytesPerRow,
+    CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferGetHeight, CVPixelBufferGetHeightOfPlane,
+    CVPixelBufferGetPixelFormatType, CVPixelBufferGetWidth, CVPixelBufferIsPlanar,
     CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
 };
 use objc2_foundation::{NSDictionary, NSNumber, NSObject, NSObjectProtocol, NSString};
@@ -51,7 +52,9 @@ fn subtype_format(st: u32) -> PixelFormat {
 }
 
 pub fn permission() -> Permission {
-    let Some(media) = (unsafe { AVMediaTypeVideo }) else { return Permission::Denied };
+    let Some(media) = (unsafe { AVMediaTypeVideo }) else {
+        return Permission::Denied;
+    };
     let st = unsafe { AVCaptureDevice::authorizationStatusForMediaType(media) };
     match st {
         AVAuthorizationStatus::Authorized => Permission::Granted,
@@ -66,7 +69,9 @@ pub fn request_permission() {
     if REQUESTED.swap(true, Ordering::SeqCst) {
         return;
     }
-    let Some(media) = (unsafe { AVMediaTypeVideo }) else { return };
+    let Some(media) = (unsafe { AVMediaTypeVideo }) else {
+        return;
+    };
     let block = block2::RcBlock::new(|granted: Bool| {
         log::info!("camera permission granted: {}", granted.as_bool());
     });
@@ -75,7 +80,9 @@ pub fn request_permission() {
 
 #[allow(deprecated)]
 fn all_devices() -> Vec<Retained<AVCaptureDevice>> {
-    let Some(media) = (unsafe { AVMediaTypeVideo }) else { return Vec::new() };
+    let Some(media) = (unsafe { AVMediaTypeVideo }) else {
+        return Vec::new();
+    };
     let arr = unsafe { AVCaptureDevice::devicesWithMediaType(media) };
     arr.iter().collect()
 }
@@ -88,8 +95,15 @@ pub fn list_devices() -> Vec<VideoDeviceRef> {
                 let id = unsafe { d.uniqueID() }.to_string();
                 let name = unsafe { d.localizedName() }.to_string();
                 let model = unsafe { d.modelID() }.to_string();
-                let (vid, pid) = parse_vid_pid(&model).map_or((None, None), |(v, p)| (Some(v), Some(p)));
-                VideoDeviceRef { id, name, vid, pid, bus: None }
+                let (vid, pid) =
+                    parse_vid_pid(&model).map_or((None, None), |(v, p)| (Some(v), Some(p)));
+                VideoDeviceRef {
+                    id,
+                    name,
+                    vid,
+                    pid,
+                    bus: None,
+                }
             })
             .collect();
         out.sort_by(|a, b| b.capture_likelihood().cmp(&a.capture_likelihood()));
@@ -98,7 +112,9 @@ pub fn list_devices() -> Vec<VideoDeviceRef> {
 }
 
 fn find(dev: &VideoDeviceRef) -> Option<Retained<AVCaptureDevice>> {
-    all_devices().into_iter().find(|d| unsafe { d.uniqueID() }.to_string() == dev.id)
+    all_devices()
+        .into_iter()
+        .find(|d| unsafe { d.uniqueID() }.to_string() == dev.id)
 }
 
 fn format_info(f: &AVCaptureDeviceFormat) -> (u32, u32, u32, u32) {
@@ -106,8 +122,16 @@ fn format_info(f: &AVCaptureDeviceFormat) -> (u32, u32, u32, u32) {
     let dims = unsafe { CMVideoFormatDescriptionGetDimensions(&desc) };
     let sub = unsafe { desc.media_sub_type() };
     let ranges = unsafe { f.videoSupportedFrameRateRanges() };
-    let fps = ranges.iter().map(|r| unsafe { r.maxFrameRate() }).fold(0.0f64, f64::max);
-    (dims.width.max(0) as u32, dims.height.max(0) as u32, fps.round() as u32, sub)
+    let fps = ranges
+        .iter()
+        .map(|r| unsafe { r.maxFrameRate() })
+        .fold(0.0f64, f64::max);
+    (
+        dims.width.max(0) as u32,
+        dims.height.max(0) as u32,
+        fps.round() as u32,
+        sub,
+    )
 }
 
 pub fn list_modes(dev: &VideoDeviceRef) -> Result<Vec<Mode>, CaptureError> {
@@ -116,7 +140,12 @@ pub fn list_modes(dev: &VideoDeviceRef) -> Result<Vec<Mode>, CaptureError> {
         let mut modes = Vec::new();
         for f in unsafe { d.formats() }.iter() {
             let (w, h, fps, sub) = format_info(&f);
-            let m = Mode { width: w, height: h, fps, format: subtype_format(sub) };
+            let m = Mode {
+                width: w,
+                height: h,
+                fps,
+                format: subtype_format(sub),
+            };
             if w > 0 && !modes.contains(&m) {
                 modes.push(m);
             }
@@ -134,7 +163,9 @@ struct Sink {
 
 impl Sink {
     fn handle(&self, sample: &CMSampleBuffer) {
-        let Some(img) = (unsafe { sample.image_buffer() }) else { return };
+        let Some(img) = (unsafe { sample.image_buffer() }) else {
+            return;
+        };
         let pb: &CVPixelBuffer = &img;
         if unsafe { CVPixelBufferLockBaseAddress(pb, CVPixelBufferLockFlags::ReadOnly) } != 0 {
             return;
@@ -157,7 +188,9 @@ impl Sink {
                 for r in 0..rows {
                     // SAFETY: the buffer is locked; each row is `bpr` bytes
                     // and `row_bytes <= bpr`.
-                    let row = unsafe { std::slice::from_raw_parts(base.add(r * bpr), row_bytes.min(bpr)) };
+                    let row = unsafe {
+                        std::slice::from_raw_parts(base.add(r * bpr), row_bytes.min(bpr))
+                    };
                     out.extend_from_slice(row);
                 }
             }
@@ -168,7 +201,8 @@ impl Sink {
             if !base.is_null() {
                 for r in 0..h {
                     // SAFETY: as above.
-                    let row = unsafe { std::slice::from_raw_parts(base.add(r * bpr), (w * 2).min(bpr)) };
+                    let row =
+                        unsafe { std::slice::from_raw_parts(base.add(r * bpr), (w * 2).min(bpr)) };
                     out.extend_from_slice(row);
                 }
             }
@@ -200,7 +234,12 @@ define_class!(
 
     unsafe impl AVCaptureVideoDataOutputSampleBufferDelegate for Delegate {
         #[unsafe(method(captureOutput:didOutputSampleBuffer:fromConnection:))]
-        fn did_output(&self, _output: &AVCaptureOutput, sample: &CMSampleBuffer, _conn: &AVCaptureConnection) {
+        fn did_output(
+            &self,
+            _output: &AVCaptureOutput,
+            sample: &CMSampleBuffer,
+            _conn: &AVCaptureConnection,
+        ) {
             self.ivars().sink.handle(sample);
         }
     }
@@ -230,7 +269,10 @@ unsafe impl Send for AvfStream {}
 fn ns_error(e: &objc2_foundation::NSError) -> CaptureError {
     let msg = e.localizedDescription().to_string();
     if msg.to_ascii_lowercase().contains("not authorized") || e.code() == -11852 {
-        CaptureError::Permission("Camera access was denied. Allow it in System Settings › Privacy & Security › Camera.".into())
+        CaptureError::Permission(
+            "Camera access was denied. Allow it in System Settings › Privacy & Security › Camera."
+                .into(),
+        )
     } else {
         CaptureError::Other(msg)
     }
@@ -240,12 +282,16 @@ pub fn open(dev: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStream>, 
     autoreleasepool(|_| {
         let device = find(dev).ok_or(CaptureError::NotFound)?;
         // Pick the device format matching the requested mode.
-        let formats: Vec<Retained<AVCaptureDeviceFormat>> = unsafe { device.formats() }.iter().collect();
+        let formats: Vec<Retained<AVCaptureDeviceFormat>> =
+            unsafe { device.formats() }.iter().collect();
         let chosen = formats
             .iter()
             .filter(|f| {
                 let (w, h, fps, sub) = format_info(f);
-                w == mode.width && h == mode.height && fps >= mode.fps && subtype_format(sub) == mode.format
+                w == mode.width
+                    && h == mode.height
+                    && fps >= mode.fps
+                    && subtype_format(sub) == mode.format
             })
             .min_by_key(|f| format_info(f).2)
             .or_else(|| {
@@ -256,22 +302,31 @@ pub fn open(dev: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStream>, 
             })
             .cloned();
 
-        let input = unsafe { AVCaptureDeviceInput::deviceInputWithDevice_error(&device) }.map_err(|e| ns_error(&e))?;
+        let input = unsafe { AVCaptureDeviceInput::deviceInputWithDevice_error(&device) }
+            .map_err(|e| ns_error(&e))?;
         let session = unsafe { AVCaptureSession::new() };
         let output = unsafe { AVCaptureVideoDataOutput::new() };
         unsafe {
             output.setAlwaysDiscardsLateVideoFrames(true);
-            let key: &NSString = &*(kCVPixelBufferPixelFormatTypeKey as *const _ as *const NSString);
+            let key: &NSString =
+                &*(kCVPixelBufferPixelFormatTypeKey as *const _ as *const NSString);
             let value = NSNumber::new_u32(FOURCC_420V);
             let value: &AnyObject = &value;
             let settings = NSDictionary::<NSString, AnyObject>::from_slices(&[key], &[value]);
             output.setVideoSettings(Some(&settings));
         }
-        let sink = Arc::new(Sink { slot: Mutex::new(None), cv: Condvar::new(), spare: Mutex::new(Vec::new()) });
+        let sink = Arc::new(Sink {
+            slot: Mutex::new(None),
+            cv: Condvar::new(),
+            spare: Mutex::new(Vec::new()),
+        });
         let delegate = Delegate::new(sink.clone());
         let queue = dispatch2::DispatchQueue::new("org.dezkvm.capture", None);
         unsafe {
-            output.setSampleBufferDelegate_queue(Some(ProtocolObject::from_ref(&*delegate)), Some(&queue));
+            output.setSampleBufferDelegate_queue(
+                Some(ProtocolObject::from_ref(&*delegate)),
+                Some(&queue),
+            );
             session.beginConfiguration();
             if !session.canAddInput(&input) {
                 session.commitConfiguration();
@@ -290,9 +345,9 @@ pub fn open(dev: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStream>, 
                     // Objective-C exception, so validate first.
                     let fps = mode.fps as f64;
                     let supported = mode.fps > 0
-                        && f.videoSupportedFrameRateRanges()
-                            .iter()
-                            .any(|r| r.minFrameRate() - 0.5 <= fps && fps <= r.maxFrameRate() + 0.5);
+                        && f.videoSupportedFrameRateRanges().iter().any(|r| {
+                            r.minFrameRate() - 0.5 <= fps && fps <= r.maxFrameRate() + 0.5
+                        });
                     if supported {
                         let d = CMTime::new(1, mode.fps as i32);
                         device.setActiveVideoMinFrameDuration(d);
@@ -304,10 +359,13 @@ pub fn open(dev: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStream>, 
             session.commitConfiguration();
             session.startRunning();
         }
-        let (w, h, fps) = chosen.as_ref().map(|f| {
-            let (w, h, fps, _) = format_info(f);
-            (w, h, fps.min(mode.fps.max(1)))
-        }).unwrap_or((mode.width, mode.height, mode.fps));
+        let (w, h, fps) = chosen
+            .as_ref()
+            .map(|f| {
+                let (w, h, fps, _) = format_info(f);
+                (w, h, fps.min(mode.fps.max(1)))
+            })
+            .unwrap_or((mode.width, mode.height, mode.fps));
         log::info!("AVFoundation streaming {} at {w}x{h}@{fps}", dev.name);
         Ok(Box::new(AvfStream {
             session,
@@ -315,7 +373,12 @@ pub fn open(dev: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStream>, 
             _delegate: delegate,
             _queue: queue,
             sink,
-            mode: Mode { width: w, height: h, fps, format: PixelFormat::Nv12 },
+            mode: Mode {
+                width: w,
+                height: h,
+                fps,
+                format: PixelFormat::Nv12,
+            },
         }) as Box<dyn CaptureStream>)
     })
 }

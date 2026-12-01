@@ -2,7 +2,9 @@
 
 use crate::keys::{usage as u, Usage};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, Default,
+)]
 pub enum ModifierMapping {
     /// Forward modifiers by physical position.
     #[default]
@@ -16,8 +18,11 @@ pub enum ModifierMapping {
 }
 
 impl ModifierMapping {
-    pub const ALL: [ModifierMapping; 3] =
-        [ModifierMapping::None, ModifierMapping::MacToPc, ModifierMapping::SwapAltGui];
+    pub const ALL: [ModifierMapping; 3] = [
+        ModifierMapping::None,
+        ModifierMapping::MacToPc,
+        ModifierMapping::SwapAltGui,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {

@@ -55,13 +55,21 @@ pub fn video_request(s: &Settings, explicit: bool) -> VideoRequest {
 
 impl Session {
     pub fn start(settings: &Settings, demo: bool, notify: Notify) -> Self {
-        let mock = demo.then(|| MockHandle::new(MockConfig { chip_baud: settings.hid.baud, ..Default::default() }));
+        let mock = demo.then(|| {
+            MockHandle::new(MockConfig {
+                chip_baud: settings.hid.baud,
+                ..Default::default()
+            })
+        });
         let scene: Option<SceneFn> = mock.clone().map(|m| {
             let f: SceneFn = Arc::new(move || {
                 let t = m.target();
                 let cfg = m.config();
                 SimScene {
-                    cursor: (t.cursor.0 / SIM_SCREEN.0 as f64, t.cursor.1 / SIM_SCREEN.1 as f64),
+                    cursor: (
+                        t.cursor.0 / SIM_SCREEN.0 as f64,
+                        t.cursor.1 / SIM_SCREEN.1 as f64,
+                    ),
                     buttons: t.buttons,
                     text: t.typed.clone(),
                     caps_lock: t.caps_lock,
@@ -103,7 +111,9 @@ impl Session {
                     a.set_muted(s.audio.muted);
                     let st = a.status();
                     let want_in = s.audio.input.clone();
-                    if (want_in.is_some() && st.input != want_in) || (s.audio.output.is_some() && st.output != s.audio.output) {
+                    if (want_in.is_some() && st.input != want_in)
+                        || (s.audio.output.is_some() && st.output != s.audio.output)
+                    {
                         self.restart_audio(s);
                     }
                 }

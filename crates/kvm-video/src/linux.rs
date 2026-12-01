@@ -37,7 +37,7 @@ fn format_to_fourcc(f: PixelFormat) -> FourCC {
 
 fn map_io(e: std::io::Error) -> CaptureError {
     match e.raw_os_error() {
-        Some(libc_eacces) if libc_eacces == 13 => CaptureError::Permission(
+        Some(13) => CaptureError::Permission(
             "Permission denied opening the capture device. Add your user to the 'video' group: sudo usermod -aG video $USER (then log out and in).".into(),
         ),
         Some(16) => CaptureError::Busy,
@@ -54,10 +54,17 @@ fn read_hex(p: &Path) -> Option<u16> {
 /// VID/PID from sysfs: /sys/class/video4linux/videoN/device is the USB
 /// interface; its parent holds idVendor/idProduct.
 fn usb_ids(index: usize) -> (Option<u16>, Option<u16>) {
-    let dev = Path::new("/sys/class/video4linux").join(format!("video{index}")).join("device");
-    let Ok(real) = std::fs::canonicalize(&dev) else { return (None, None) };
+    let dev = Path::new("/sys/class/video4linux")
+        .join(format!("video{index}"))
+        .join("device");
+    let Ok(real) = std::fs::canonicalize(&dev) else {
+        return (None, None);
+    };
     for dir in real.ancestors().take(4) {
-        if let (Some(v), Some(p)) = (read_hex(&dir.join("idVendor")), read_hex(&dir.join("idProduct"))) {
+        if let (Some(v), Some(p)) = (
+            read_hex(&dir.join("idVendor")),
+            read_hex(&dir.join("idProduct")),
+        ) {
             return (Some(v), Some(p));
         }
     }
@@ -68,7 +75,9 @@ pub fn list_devices() -> Vec<VideoDeviceRef> {
     let mut out = Vec::new();
     for node in v4l::context::enum_devices() {
         let path = node.path().to_string_lossy().to_string();
-        let Ok(dev) = Device::with_path(&path) else { continue };
+        let Ok(dev) = Device::with_path(&path) else {
+            continue;
+        };
         let Ok(caps) = dev.query_caps() else { continue };
         // UVC devices expose a second node for metadata; only keep nodes
         // that can actually capture video.
@@ -80,9 +89,19 @@ pub fn list_devices() -> Vec<VideoDeviceRef> {
             continue;
         }
         let (vid, pid) = usb_ids(node.index());
-        out.push(VideoDeviceRef { id: path, name: caps.card.clone(), vid, pid, bus: Some(caps.bus.clone()) });
+        out.push(VideoDeviceRef {
+            id: path,
+            name: caps.card.clone(),
+            vid,
+            pid,
+            bus: Some(caps.bus.clone()),
+        });
     }
-    out.sort_by(|a, b| b.capture_likelihood().cmp(&a.capture_likelihood()).then(a.id.cmp(&b.id)));
+    out.sort_by(|a, b| {
+        b.capture_likelihood()
+            .cmp(&a.capture_likelihood())
+            .then(a.id.cmp(&b.id))
+    });
     out
 }
 
@@ -90,11 +109,15 @@ pub fn list_modes(dev_ref: &VideoDeviceRef) -> Result<Vec<Mode>, CaptureError> {
     let dev = Device::with_path(&dev_ref.id).map_err(map_io)?;
     let mut modes = Vec::new();
     for desc in dev.enum_formats().map_err(map_io)? {
-        let Some(format) = fourcc_to_format(&desc.fourcc) else { continue };
+        let Some(format) = fourcc_to_format(&desc.fourcc) else {
+            continue;
+        };
         let sizes = dev.enum_framesizes(desc.fourcc).map_err(map_io)?;
         for fs in sizes {
             for d in fs.size.to_discrete() {
-                let ivals = dev.enum_frameintervals(desc.fourcc, d.width, d.height).unwrap_or_default();
+                let ivals = dev
+                    .enum_frameintervals(desc.fourcc, d.width, d.height)
+                    .unwrap_or_default();
                 let mut any = false;
                 for iv in ivals {
                     let fractions: Vec<v4l::Fraction> = match iv.interval {
@@ -104,7 +127,12 @@ pub fn list_modes(dev_ref: &VideoDeviceRef) -> Result<Vec<Mode>, CaptureError> {
                     for f in fractions {
                         if f.numerator > 0 {
                             let fps = (f.denominator as f64 / f.numerator as f64).round() as u32;
-                            let m = Mode { width: d.width, height: d.height, fps, format };
+                            let m = Mode {
+                                width: d.width,
+                                height: d.height,
+                                fps,
+                                format,
+                            };
                             if !modes.contains(&m) {
                                 modes.push(m);
                             }
@@ -113,7 +141,12 @@ pub fn list_modes(dev_ref: &VideoDeviceRef) -> Result<Vec<Mode>, CaptureError> {
                     }
                 }
                 if !any {
-                    modes.push(Mode { width: d.width, height: d.height, fps: 0, format });
+                    modes.push(Mode {
+                        width: d.width,
+                        height: d.height,
+                        fps: 0,
+                        format,
+                    });
                 }
             }
         }
@@ -140,8 +173,9 @@ pub fn open(dev_ref: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStrea
     fmt.height = mode.height;
     fmt.fourcc = format_to_fourcc(mode.format);
     let fmt = dev.set_format(&fmt).map_err(map_io)?;
-    let actual_format = fourcc_to_format(&fmt.fourcc)
-        .ok_or_else(|| CaptureError::Unsupported(format!("device chose unsupported format {}", fmt.fourcc)))?;
+    let actual_format = fourcc_to_format(&fmt.fourcc).ok_or_else(|| {
+        CaptureError::Unsupported(format!("device chose unsupported format {}", fmt.fourcc))
+    })?;
     if mode.fps > 0 {
         let params = v4l::video::capture::Parameters::with_fps(mode.fps);
         if let Err(e) = dev.set_params(&params) {
@@ -154,13 +188,19 @@ pub fn open(dev_ref: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStrea
         .filter(|p| p.interval.numerator > 0)
         .map(|p| (p.interval.denominator as f64 / p.interval.numerator as f64).round() as u32)
         .unwrap_or(mode.fps);
-    let actual = Mode { width: fmt.width, height: fmt.height, fps, format: actual_format };
+    let actual = Mode {
+        width: fmt.width,
+        height: fmt.height,
+        fps,
+        format: actual_format,
+    };
     // SAFETY: `dev` is boxed (stable address) and outlives `stream` because
     // `stream` is declared first in `V4l2Stream` and therefore dropped first.
     let dev_ref_static: &'static Device = unsafe { &*(dev.as_ref() as *const Device) };
     // Few buffers: if the consumer ever falls behind, stale frames queue in
     // the driver, so keep the queue short. We copy out immediately.
-    let mut stream = MmapStream::with_buffers(dev_ref_static, Type::VideoCapture, 3).map_err(map_io)?;
+    let mut stream =
+        MmapStream::with_buffers(dev_ref_static, Type::VideoCapture, 3).map_err(map_io)?;
     // v4l's `next()` re-queues the current buffer before dequeuing, so a
     // timed-out dequeue would make the following call queue a buffer twice
     // (EINVAL). Instead we prime the queue ourselves, start streaming, and
@@ -174,7 +214,12 @@ pub fn open(dev_ref: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStrea
     V4lStream::start(&mut stream).map_err(map_io)?;
     let handle = stream.handle();
     log::info!("V4L2 streaming {} as {actual}", dev_ref.id);
-    Ok(Box::new(V4l2Stream { stream, handle, _dev: dev, mode: actual }))
+    Ok(Box::new(V4l2Stream {
+        stream,
+        handle,
+        _dev: dev,
+        mode: actual,
+    }))
 }
 
 impl CaptureStream for V4l2Stream {
@@ -183,7 +228,10 @@ impl CaptureStream for V4l2Stream {
     }
 
     fn next_frame(&mut self, buf: &mut Vec<u8>, timeout: Duration) -> Result<bool, CaptureError> {
-        match self.handle.poll(libc_pollin(), timeout.as_millis().min(i32::MAX as u128) as i32) {
+        match self.handle.poll(
+            libc_pollin(),
+            timeout.as_millis().min(i32::MAX as u128) as i32,
+        ) {
             Ok(0) => return Ok(false),
             Ok(_) => {}
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => return Ok(false),
@@ -197,7 +245,12 @@ impl CaptureStream for V4l2Stream {
                 buf.extend_from_slice(&data[..used]);
                 Ok(true)
             }
-            Err(e) if e.kind() == std::io::ErrorKind::TimedOut || e.kind() == std::io::ErrorKind::WouldBlock => Ok(false),
+            Err(e)
+                if e.kind() == std::io::ErrorKind::TimedOut
+                    || e.kind() == std::io::ErrorKind::WouldBlock =>
+            {
+                Ok(false)
+            }
             Err(e) => Err(map_io(e)),
         }
     }

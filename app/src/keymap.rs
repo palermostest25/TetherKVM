@@ -172,8 +172,22 @@ mod tests {
     #[test]
     fn mapping_is_injective_and_covers_basics() {
         let all = [
-            K::KeyA, K::KeyZ, K::Digit0, K::Enter, K::ShiftLeft, K::ShiftRight, K::ControlRight, K::Numpad5,
-            K::NumpadEnter, K::Enter, K::IntlBackslash, K::IntlRo, K::IntlYen, K::F24, K::SuperRight, K::ContextMenu,
+            K::KeyA,
+            K::KeyZ,
+            K::Digit0,
+            K::Enter,
+            K::ShiftLeft,
+            K::ShiftRight,
+            K::ControlRight,
+            K::Numpad5,
+            K::NumpadEnter,
+            K::Enter,
+            K::IntlBackslash,
+            K::IntlRo,
+            K::IntlYen,
+            K::F24,
+            K::SuperRight,
+            K::ContextMenu,
         ];
         let mut seen = std::collections::HashMap::new();
         for k in all {

@@ -20,26 +20,47 @@ pub const TARGET_BUFFER_MS: u32 = 40;
 pub const MAX_BUFFER_MS: u32 = 120;
 
 /// Names that identify common HDMI capture card audio inputs.
-const HINTS: &[&str] = &["ms2109", "ms2130", "macrosilicon", "usb digital audio", "capture", "hdmi", "usb video", "hagibis", "cam link"];
+const HINTS: &[&str] = &[
+    "ms2109",
+    "ms2130",
+    "macrosilicon",
+    "usb digital audio",
+    "capture",
+    "hdmi",
+    "usb video",
+    "hagibis",
+    "cam link",
+];
 
 pub fn list_inputs() -> Vec<String> {
     let host = cpal::default_host();
-    host.input_devices().map(|d| d.filter_map(|d| d.name().ok()).collect()).unwrap_or_default()
+    host.input_devices()
+        .map(|d| d.filter_map(|d| d.name().ok()).collect())
+        .unwrap_or_default()
 }
 
 pub fn list_outputs() -> Vec<String> {
     let host = cpal::default_host();
-    host.output_devices().map(|d| d.filter_map(|d| d.name().ok()).collect()).unwrap_or_default()
+    host.output_devices()
+        .map(|d| d.filter_map(|d| d.name().ok()).collect())
+        .unwrap_or_default()
 }
 
 /// Choose the capture card's input: explicit name first, otherwise a name
 /// matching the video device or a known capture-card hint.
-pub fn pick_input(names: &[String], explicit: Option<&str>, video_name: Option<&str>) -> Option<String> {
+pub fn pick_input(
+    names: &[String],
+    explicit: Option<&str>,
+    video_name: Option<&str>,
+) -> Option<String> {
     if let Some(e) = explicit {
         return names.iter().find(|n| n.as_str() == e).cloned();
     }
     let lower: Vec<String> = names.iter().map(|n| n.to_ascii_lowercase()).collect();
-    if let Some(v) = video_name.map(|v| v.to_ascii_lowercase()).filter(|v| v.len() > 3) {
+    if let Some(v) = video_name
+        .map(|v| v.to_ascii_lowercase())
+        .filter(|v| v.len() > 3)
+    {
         if let Some(i) = lower.iter().position(|n| n.contains(&v)) {
             return Some(names[i].clone());
         }
@@ -92,7 +113,13 @@ pub struct AudioPassthrough {
 impl AudioPassthrough {
     /// Start playing `input` (or the auto-detected capture card) on
     /// `output` (or the default output).
-    pub fn start(input: Option<String>, output: Option<String>, video_name: Option<String>, volume: f32, muted: bool) -> Self {
+    pub fn start(
+        input: Option<String>,
+        output: Option<String>,
+        video_name: Option<String>,
+        volume: f32,
+        muted: bool,
+    ) -> Self {
         let shared = Arc::new(Shared {
             buf: Mutex::new(VecDeque::new()),
             volume: AtomicU32::new(volume.to_bits()),
@@ -117,7 +144,9 @@ impl AudioPassthrough {
     }
 
     pub fn set_volume(&self, v: f32) {
-        self.shared.volume.store(v.clamp(0.0, 4.0).to_bits(), Ordering::Relaxed);
+        self.shared
+            .volume
+            .store(v.clamp(0.0, 4.0).to_bits(), Ordering::Relaxed);
     }
     pub fn set_muted(&self, m: bool) {
         self.shared.muted.store(m, Ordering::Relaxed);
@@ -141,14 +170,21 @@ impl Drop for AudioPassthrough {
 }
 
 fn find_device(devs: impl Iterator<Item = cpal::Device>, name: &str) -> Option<cpal::Device> {
-    devs.into_iter().find(|d| d.name().map(|n| n == name).unwrap_or(false))
+    devs.into_iter()
+        .find(|d| d.name().map(|n| n == name).unwrap_or(false))
 }
 
-fn run(shared: &Arc<Shared>, input: Option<String>, output: Option<String>, video_name: Option<String>) -> Result<(), String> {
+fn run(
+    shared: &Arc<Shared>,
+    input: Option<String>,
+    output: Option<String>,
+    video_name: Option<String>,
+) -> Result<(), String> {
     let host = cpal::default_host();
     let names = list_inputs();
-    let in_name = pick_input(&names, input.as_deref(), video_name.as_deref())
-        .ok_or_else(|| "No capture card audio input found. Choose one in Settings › Audio.".to_string())?;
+    let in_name = pick_input(&names, input.as_deref(), video_name.as_deref()).ok_or_else(|| {
+        "No capture card audio input found. Choose one in Settings › Audio.".to_string()
+    })?;
     let in_dev = find_device(host.input_devices().map_err(|e| e.to_string())?, &in_name)
         .ok_or_else(|| format!("Audio input '{in_name}' disappeared"))?;
     let out_dev = match &output {
@@ -158,8 +194,12 @@ fn run(shared: &Arc<Shared>, input: Option<String>, output: Option<String>, vide
     .ok_or_else(|| "No audio output device".to_string())?;
     let out_name = out_dev.name().unwrap_or_default();
 
-    let in_cfg = in_dev.default_input_config().map_err(|e| format!("input config: {e}"))?;
-    let out_cfg = out_dev.default_output_config().map_err(|e| format!("output config: {e}"))?;
+    let in_cfg = in_dev
+        .default_input_config()
+        .map_err(|e| format!("input config: {e}"))?;
+    let out_cfg = out_dev
+        .default_output_config()
+        .map_err(|e| format!("output config: {e}"))?;
     let in_rate = in_cfg.sample_rate().0;
     let out_rate = out_cfg.sample_rate().0;
     let in_ch = in_cfg.channels() as usize;
@@ -170,7 +210,15 @@ fn run(shared: &Arc<Shared>, input: Option<String>, output: Option<String>, vide
     let max_samples = (out_rate as usize * MAX_BUFFER_MS as usize / 1000) * 2;
     let target_samples = (out_rate as usize * TARGET_BUFFER_MS as usize / 1000) * 2;
 
-    let in_stream = build_input(&in_dev, &in_cfg, in_ch, shared.clone(), resampler, max_samples, target_samples)?;
+    let in_stream = build_input(
+        &in_dev,
+        &in_cfg,
+        in_ch,
+        shared.clone(),
+        resampler,
+        max_samples,
+        target_samples,
+    )?;
     let out_stream = build_output(&out_dev, &out_cfg, out_ch, shared.clone(), target_samples)?;
     in_stream.play().map_err(|e| e.to_string())?;
     out_stream.play().map_err(|e| e.to_string())?;
@@ -202,7 +250,11 @@ struct Resampler {
 
 impl Resampler {
     fn new(in_rate: u32, out_rate: u32) -> Self {
-        Self { step: in_rate as f64 / out_rate.max(1) as f64, pos: 0.0, prev: [0.0; 2] }
+        Self {
+            step: in_rate as f64 / out_rate.max(1) as f64,
+            pos: 0.0,
+            prev: [0.0; 2],
+        }
     }
 
     /// `frames` are stereo input frames; appends output frames to `out`.
@@ -222,7 +274,11 @@ impl Resampler {
         while self.pos < n {
             let i = self.pos.floor();
             let t = (self.pos - i) as f32;
-            let a = if i < 1.0 { self.prev } else { frames[i as usize - 1] };
+            let a = if i < 1.0 {
+                self.prev
+            } else {
+                frames[i as usize - 1]
+            };
             let b = frames[i as usize];
             out.push_back(a[0] + (b[0] - a[0]) * t);
             out.push_back(a[1] + (b[1] - a[1]) * t);
@@ -263,7 +319,11 @@ fn build_input(
                 frames.clear();
                 for f in data.chunks(ch.max(1)) {
                     let l: f32 = cpal::Sample::from_sample(f[0]);
-                    let r: f32 = if ch > 1 { cpal::Sample::from_sample(f[1]) } else { l };
+                    let r: f32 = if ch > 1 {
+                        cpal::Sample::from_sample(f[1])
+                    } else {
+                        l
+                    };
                     frames.push([l, r]);
                 }
                 let mut buf = shared.buf.lock();
@@ -318,12 +378,19 @@ fn build_output(
                 let mut underrun = false;
                 for f in data.chunks_mut(ch.max(1)) {
                     let (l, r) = if primed && buf.len() >= 2 {
-                        (buf.pop_front().unwrap_or(0.0), buf.pop_front().unwrap_or(0.0))
+                        (
+                            buf.pop_front().unwrap_or(0.0),
+                            buf.pop_front().unwrap_or(0.0),
+                        )
                     } else {
                         underrun |= primed;
                         (0.0, 0.0)
                     };
-                    let (l, r) = if muted { (0.0, 0.0) } else { ((l * vol).clamp(-1.0, 1.0), (r * vol).clamp(-1.0, 1.0)) };
+                    let (l, r) = if muted {
+                        (0.0, 0.0)
+                    } else {
+                        ((l * vol).clamp(-1.0, 1.0), (r * vol).clamp(-1.0, 1.0))
+                    };
                     peak = peak.max(l.abs()).max(r.abs());
                     for (i, s) in f.iter_mut().enumerate() {
                         let v = match i {
@@ -365,15 +432,32 @@ mod tests {
 
     #[test]
     fn pick_input_prefers_capture_cards() {
-        let names: Vec<String> = ["default", "sysdefault:CARD=PCH", "hw:CARD=MS2109,DEV=0", "sysdefault:CARD=MS2109"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        assert_eq!(pick_input(&names, None, None).as_deref(), Some("sysdefault:CARD=MS2109"));
-        assert_eq!(pick_input(&names, Some("default"), None).as_deref(), Some("default"));
+        let names: Vec<String> = [
+            "default",
+            "sysdefault:CARD=PCH",
+            "hw:CARD=MS2109,DEV=0",
+            "sysdefault:CARD=MS2109",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        assert_eq!(
+            pick_input(&names, None, None).as_deref(),
+            Some("sysdefault:CARD=MS2109")
+        );
+        assert_eq!(
+            pick_input(&names, Some("default"), None).as_deref(),
+            Some("default")
+        );
         assert_eq!(pick_input(&names, Some("missing"), None), None);
-        let mac = vec!["MacBook Pro Microphone".to_string(), "USB Digital Audio".to_string()];
-        assert_eq!(pick_input(&mac, None, None).as_deref(), Some("USB Digital Audio"));
+        let mac = vec![
+            "MacBook Pro Microphone".to_string(),
+            "USB Digital Audio".to_string(),
+        ];
+        assert_eq!(
+            pick_input(&mac, None, None).as_deref(),
+            Some("USB Digital Audio")
+        );
         assert_eq!(pick_input(&mac[..1], None, None), None);
     }
 

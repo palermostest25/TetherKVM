@@ -9,7 +9,9 @@
 use crate::ch9329::modbits;
 use crate::keys::{usage as u, Usage};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, Default,
+)]
 pub enum Layout {
     #[default]
     Us,
@@ -43,13 +45,22 @@ const SHIFT: u8 = modbits::LSHIFT;
 const ALTGR: u8 = modbits::RALT;
 
 fn k(usage: Usage) -> Option<Stroke> {
-    Some(Stroke { usage, modifiers: 0 })
+    Some(Stroke {
+        usage,
+        modifiers: 0,
+    })
 }
 fn sh(usage: Usage) -> Option<Stroke> {
-    Some(Stroke { usage, modifiers: SHIFT })
+    Some(Stroke {
+        usage,
+        modifiers: SHIFT,
+    })
 }
 fn ag(usage: Usage) -> Option<Stroke> {
-    Some(Stroke { usage, modifiers: ALTGR })
+    Some(Stroke {
+        usage,
+        modifiers: ALTGR,
+    })
 }
 
 fn digit(d: u8) -> Usage {
@@ -341,10 +352,34 @@ mod tests {
     #[test]
     fn us_basics() {
         let l = Layout::Us;
-        assert_eq!(l.lookup('a'), Some(Stroke { usage: u::A, modifiers: 0 }));
-        assert_eq!(l.lookup('A'), Some(Stroke { usage: u::A, modifiers: SHIFT }));
-        assert_eq!(l.lookup('@'), Some(Stroke { usage: 0x1F, modifiers: SHIFT }));
-        assert_eq!(l.lookup('0'), Some(Stroke { usage: 0x27, modifiers: 0 }));
+        assert_eq!(
+            l.lookup('a'),
+            Some(Stroke {
+                usage: u::A,
+                modifiers: 0
+            })
+        );
+        assert_eq!(
+            l.lookup('A'),
+            Some(Stroke {
+                usage: u::A,
+                modifiers: SHIFT
+            })
+        );
+        assert_eq!(
+            l.lookup('@'),
+            Some(Stroke {
+                usage: 0x1F,
+                modifiers: SHIFT
+            })
+        );
+        assert_eq!(
+            l.lookup('0'),
+            Some(Stroke {
+                usage: 0x27,
+                modifiers: 0
+            })
+        );
         assert_eq!(l.lookup('\n').unwrap().usage, u::ENTER);
         assert_eq!(l.lookup('é'), None);
     }
@@ -353,7 +388,12 @@ mod tests {
     fn every_printable_ascii_on_us_and_uk() {
         for l in [Layout::Us, Layout::Uk] {
             for b in 0x20u8..0x7F {
-                assert!(l.lookup(b as char).is_some(), "{:?} missing {:?}", l, b as char);
+                assert!(
+                    l.lookup(b as char).is_some(),
+                    "{:?} missing {:?}",
+                    l,
+                    b as char
+                );
             }
         }
     }
@@ -380,10 +420,28 @@ mod tests {
     #[test]
     fn layout_specifics() {
         assert_eq!(Layout::De.lookup('z').unwrap().usage, u::Y);
-        assert_eq!(Layout::De.lookup('@'), Some(Stroke { usage: u::Q, modifiers: ALTGR }));
+        assert_eq!(
+            Layout::De.lookup('@'),
+            Some(Stroke {
+                usage: u::Q,
+                modifiers: ALTGR
+            })
+        );
         assert_eq!(Layout::Fr.lookup('a').unwrap().usage, u::Q);
-        assert_eq!(Layout::Fr.lookup('1'), Some(Stroke { usage: 0x1E, modifiers: SHIFT }));
-        assert_eq!(Layout::Fr.lookup('M'), Some(Stroke { usage: u::SEMICOLON, modifiers: SHIFT }));
+        assert_eq!(
+            Layout::Fr.lookup('1'),
+            Some(Stroke {
+                usage: 0x1E,
+                modifiers: SHIFT
+            })
+        );
+        assert_eq!(
+            Layout::Fr.lookup('M'),
+            Some(Stroke {
+                usage: u::SEMICOLON,
+                modifiers: SHIFT
+            })
+        );
         assert_eq!(Layout::Uk.lookup('"').unwrap().usage, 0x1F);
         assert_eq!(Layout::Es.lookup('ñ').unwrap().usage, u::SEMICOLON);
     }

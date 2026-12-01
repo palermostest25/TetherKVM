@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleDisplayName</key><string>DezKVM Desktop</string>
+  <key>CFBundleName</key><string>DezKVM Desktop</string>
+  <key>CFBundleExecutable</key><string>dezkvm-desktop</string>
+  <key>CFBundleIconFile</key><string>icon</string>
+  <key>CFBundleIdentifier</key><string>org.dezkvm.desktop</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>__VERSION__</string>
+  <key>CFBundleVersion</key><string>__VERSION__</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+  <key>NSCameraUsageDescription</key>
+  <string>DezKVM Desktop shows the HDMI capture card's picture. Capture cards appear to macOS as cameras; nothing is recorded or sent anywhere unless you take a screenshot or start a recording.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>DezKVM Desktop can play the HDMI capture card's audio on this Mac. The card's audio appears to macOS as a microphone; audio is never recorded or sent anywhere.</string>
+  <key>NSHumanReadableCopyright</key><string>GPL-3.0-or-later. See Licenses in the app bundle.</string>
+</dict>
+</plist>

@@ -82,7 +82,9 @@ impl Gfx {
             desc.backends = wgpu::Backends::PRIMARY | wgpu::Backends::GL;
         }
         let instance = wgpu::Instance::new(desc);
-        let surface = instance.create_surface(window.clone()).map_err(|e| format!("cannot create surface: {e}"))?;
+        let surface = instance
+            .create_surface(window.clone())
+            .map_err(|e| format!("cannot create surface: {e}"))?;
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::LowPower,
             force_fallback_adapter: false,
@@ -91,11 +93,17 @@ impl Gfx {
         }))
         .map_err(|e| format!("no suitable graphics adapter: {e}"))?;
         let adapter_info = adapter.get_info();
-        log::info!("GPU: {} ({:?}, {:?})", adapter_info.name, adapter_info.backend, adapter_info.device_type);
+        log::info!(
+            "GPU: {} ({:?}, {:?})",
+            adapter_info.name,
+            adapter_info.backend,
+            adapter_info.device_type
+        );
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("dezkvm"),
             required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+            required_limits:
+                wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             trace: wgpu::Trace::Off,
@@ -148,7 +156,11 @@ impl Gfx {
         let uniform_entry = wgpu::BindGroupLayoutEntry {
             binding: 0,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
             count: None,
         };
         let conv_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -168,29 +180,42 @@ impl Gfx {
                 },
             ],
         });
-        let pipeline = |label, layout: &wgpu::BindGroupLayout, vs, fs, target: wgpu::TextureFormat, topo| {
-            let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some(label),
-                bind_group_layouts: &[Some(layout)],
-                immediate_size: 0,
-            });
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&pl),
-                vertex: wgpu::VertexState { module: &shader, entry_point: Some(vs), compilation_options: Default::default(), buffers: &[] },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(fs),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState { format: target, blend: None, write_mask: wgpu::ColorWrites::ALL })],
-                }),
-                primitive: wgpu::PrimitiveState { topology: topo, ..Default::default() },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
+        let pipeline =
+            |label, layout: &wgpu::BindGroupLayout, vs, fs, target: wgpu::TextureFormat, topo| {
+                let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                    label: Some(label),
+                    bind_group_layouts: &[Some(layout)],
+                    immediate_size: 0,
+                });
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&pl),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some(vs),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(fs),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: target,
+                            blend: None,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    primitive: wgpu::PrimitiveState {
+                        topology: topo,
+                        ..Default::default()
+                    },
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    multiview_mask: None,
+                    cache: None,
+                })
+            };
         let conv_pipeline = pipeline(
             "convert",
             &conv_layout,
@@ -199,15 +224,30 @@ impl Gfx {
             wgpu::TextureFormat::Rgba8Unorm,
             wgpu::PrimitiveTopology::TriangleList,
         );
-        let disp_pipeline = pipeline("display", &disp_layout, "vs_quad", "fs_display", format, wgpu::PrimitiveTopology::TriangleStrip);
+        let disp_pipeline = pipeline(
+            "display",
+            &disp_layout,
+            "vs_quad",
+            "fs_display",
+            format,
+            wgpu::PrimitiveTopology::TriangleStrip,
+        );
         let conv_uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("conv"),
-            contents: bytemuck::bytes_of(&ConvUniform { format: 0, bt709: 0, width: 0, height: 0 }),
+            contents: bytemuck::bytes_of(&ConvUniform {
+                format: 0,
+                bt709: 0,
+                width: 0,
+                height: 0,
+            }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let disp_uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("disp"),
-            contents: bytemuck::bytes_of(&DispUniform { rect: [0.0; 4], adjust: [0.0, 1.0, 1.0, 1.0] }),
+            contents: bytemuck::bytes_of(&DispUniform {
+                rect: [0.0; 4],
+                adjust: [0.0, 1.0, 1.0, 1.0],
+            }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let sampler = |filter| {
@@ -262,14 +302,25 @@ impl Gfx {
         self.video = None;
     }
 
-    fn texture(&self, label: &str, w: u32, h: u32, format: wgpu::TextureFormat, render: bool) -> wgpu::Texture {
+    fn texture(
+        &self,
+        label: &str,
+        w: u32,
+        h: u32,
+        format: wgpu::TextureFormat,
+        render: bool,
+    ) -> wgpu::Texture {
         let mut usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
         if render {
             usage |= wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
         }
         self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
-            size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: w.max(1),
+                height: h.max(1),
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -289,12 +340,25 @@ impl Gfx {
         let rgba = self.texture("video-rgba", w, h, wgpu::TextureFormat::Rgba8Unorm, true);
         let (src0, src1) = match f.format {
             GpuFormat::Rgba => (None, None),
-            GpuFormat::Yuyv | GpuFormat::Uyvy => {
-                (Some(self.texture("video-packed", w.div_ceil(2), h, wgpu::TextureFormat::Rgba8Unorm, false)), None)
-            }
+            GpuFormat::Yuyv | GpuFormat::Uyvy => (
+                Some(self.texture(
+                    "video-packed",
+                    w.div_ceil(2),
+                    h,
+                    wgpu::TextureFormat::Rgba8Unorm,
+                    false,
+                )),
+                None,
+            ),
             GpuFormat::Nv12 => (
                 Some(self.texture("video-y", w, h, wgpu::TextureFormat::R8Unorm, false)),
-                Some(self.texture("video-uv", w.div_ceil(2), h.div_ceil(2), wgpu::TextureFormat::Rg8Unorm, false)),
+                Some(self.texture(
+                    "video-uv",
+                    w.div_ceil(2),
+                    h.div_ceil(2),
+                    wgpu::TextureFormat::Rg8Unorm,
+                    false,
+                )),
             ),
         };
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
@@ -306,9 +370,18 @@ impl Gfx {
                 label: Some("conv"),
                 layout: &self.conv_layout,
                 entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: self.conv_uniform.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&v0) },
-                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&v1) },
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.conv_uniform.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&v0),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&v1),
+                    },
                 ],
             })
         });
@@ -318,9 +391,18 @@ impl Gfx {
                 label: Some("disp"),
                 layout: &self.disp_layout,
                 entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: self.disp_uniform.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&rgba_view) },
-                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(s) },
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.disp_uniform.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&rgba_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(s),
+                    },
                 ],
             })
         };
@@ -346,10 +428,23 @@ impl Gfx {
             return;
         }
         self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyTextureInfo {
+                texture: tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
             &data[..needed],
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bytes_per_row), rows_per_image: Some(h) },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(bytes_per_row),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
         );
     }
 
@@ -371,7 +466,9 @@ impl Gfx {
                 self.pending_convert = true;
             }
             GpuFormat::Nv12 => {
-                let (Some(y), Some(uv)) = (&v.src0, &v.src1) else { return false };
+                let (Some(y), Some(uv)) = (&v.src0, &v.src1) else {
+                    return false;
+                };
                 let luma = (w * h) as usize;
                 let cw = w.div_ceil(2);
                 let ch = h.div_ceil(2);
@@ -395,7 +492,8 @@ impl Gfx {
                 width: w,
                 height: h,
             };
-            self.queue.write_buffer(&self.conv_uniform, 0, bytemuck::bytes_of(&u));
+            self.queue
+                .write_buffer(&self.conv_uniform, 0, bytemuck::bytes_of(&u));
         }
         true
     }
@@ -417,12 +515,20 @@ impl Gfx {
         // a skipped frame never loses font/atlas updates.
         for (id, deltas) in &textures.set {
             for delta in deltas {
-                self.egui.update_texture(&self.device, &self.queue, *id, delta);
+                self.egui
+                    .update_texture(&self.device, &self.queue, *id, delta);
             }
         }
         textures.set.clear();
         let free: Vec<egui::TextureId> = textures.free.drain().collect();
-        let outcome = self.render_inner(video_rect, smooth, adjust, background, paint_jobs, pixels_per_point);
+        let outcome = self.render_inner(
+            video_rect,
+            smooth,
+            adjust,
+            background,
+            paint_jobs,
+            pixels_per_point,
+        );
         for id in &free {
             self.egui.free_texture(id);
         }
@@ -439,21 +545,36 @@ impl Gfx {
         pixels_per_point: f32,
     ) -> FrameOutcome {
         let frame = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
+            wgpu::CurrentSurfaceTexture::Success(f)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 self.surface.configure(&self.device, &self.config);
                 return FrameOutcome::Retry;
             }
             other => {
-                log::debug!("surface not available: {:?}", std::mem::discriminant(&other));
+                log::debug!(
+                    "surface not available: {:?}",
+                    std::mem::discriminant(&other)
+                );
                 return FrameOutcome::Skipped;
             }
         };
-        let target = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+        let target = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("frame"),
+            });
 
-        let screen = egui_wgpu::ScreenDescriptor { size_in_pixels: [self.config.width, self.config.height], pixels_per_point };
-        let extra = self.egui.update_buffers(&self.device, &self.queue, &mut enc, paint_jobs, &screen);
+        let screen = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: [self.config.width, self.config.height],
+            pixels_per_point,
+        };
+        let extra =
+            self.egui
+                .update_buffers(&self.device, &self.queue, &mut enc, paint_jobs, &screen);
 
         // YUV -> RGBA conversion at native resolution.
         if self.pending_convert {
@@ -466,7 +587,10 @@ impl Gfx {
                             view: &view,
                             depth_slice: None,
                             resolve_target: None,
-                            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                                store: wgpu::StoreOp::Store,
+                            },
                         })],
                         depth_stencil_attachment: None,
                         timestamp_writes: None,
@@ -490,13 +614,24 @@ impl Gfx {
                     ((rect.x + rect.w) / sw * 2.0 - 1.0) as f32,
                     (1.0 - (rect.y + rect.h) / sh * 2.0) as f32,
                 ],
-                adjust: [adjust.brightness, adjust.contrast, adjust.saturation, adjust.gamma],
+                adjust: [
+                    adjust.brightness,
+                    adjust.contrast,
+                    adjust.saturation,
+                    adjust.gamma,
+                ],
             };
-            self.queue.write_buffer(&self.disp_uniform, 0, bytemuck::bytes_of(&u));
+            self.queue
+                .write_buffer(&self.disp_uniform, 0, bytemuck::bytes_of(&u));
         }
 
         {
-            let bg = wgpu::Color { r: background[0], g: background[1], b: background[2], a: 1.0 };
+            let bg = wgpu::Color {
+                r: background[0],
+                g: background[1],
+                b: background[2],
+                a: 1.0,
+            };
             let mut pass = enc
                 .begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("main"),
@@ -504,7 +639,10 @@ impl Gfx {
                         view: &target,
                         depth_slice: None,
                         resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(bg), store: wgpu::StoreOp::Store },
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(bg),
+                            store: wgpu::StoreOp::Store,
+                        },
                     })],
                     depth_stencil_attachment: None,
                     timestamp_writes: None,
@@ -520,7 +658,15 @@ impl Gfx {
                 if x1 > x0 && y1 > y0 {
                     pass.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
                     pass.set_pipeline(&self.disp_pipeline);
-                    pass.set_bind_group(0, if smooth { &v.disp_bind_linear } else { &v.disp_bind_nearest }, &[]);
+                    pass.set_bind_group(
+                        0,
+                        if smooth {
+                            &v.disp_bind_linear
+                        } else {
+                            &v.disp_bind_nearest
+                        },
+                        &[],
+                    );
                     pass.draw(0..4, 0..1);
                     pass.set_scissor_rect(0, 0, self.config.width, self.config.height);
                 }

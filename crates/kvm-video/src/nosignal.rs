@@ -44,7 +44,13 @@ fn pixel(f: &VideoFrame, x: u32, y: u32) -> [u8; 3] {
             let cw = w.div_ceil(2) * 2;
             let yy = get(y * w + x);
             let uvi = w * h + (y / 2) * cw + (x / 2) * 2;
-            let rgb = crate::convert::to_rgb(GpuFormat::Yuyv, 2, 1, &[yy, get(uvi), yy, get(uvi + 1)], f.bt709);
+            let rgb = crate::convert::to_rgb(
+                GpuFormat::Yuyv,
+                2,
+                1,
+                &[yy, get(uvi), yy, get(uvi + 1)],
+                f.bt709,
+            );
             [rgb[0], rgb[1], rgb[2]]
         }
     }
@@ -66,7 +72,9 @@ pub fn is_no_signal_pattern(f: &VideoFrame) -> bool {
         let y = (f.height as f64 * frac) as u32;
         let left = (0..f.width).find(|&x| bright(pixel(f, x, y)));
         let right = (0..f.width).rev().find(|&x| bright(pixel(f, x, y)));
-        let (Some(l), Some(r)) = (left, right) else { return false };
+        let (Some(l), Some(r)) = (left, right) else {
+            return false;
+        };
         let content = r - l + 1;
         if content < f.width / 4 {
             return false;
@@ -95,27 +103,49 @@ mod tests {
                 data.extend_from_slice(&[c[0], c[1], c[2], 255]);
             }
         }
-        VideoFrame { format: GpuFormat::Rgba, width: w, height: h, data, seq: 0, captured_at: Instant::now(), bt709: false }
+        VideoFrame {
+            format: GpuFormat::Rgba,
+            width: w,
+            height: h,
+            data,
+            seq: 0,
+            captured_at: Instant::now(),
+            bt709: false,
+        }
     }
 
     #[test]
     fn detects_bars_including_pillarboxed() {
-        let bars = |x0: u32, x1: u32| move |x: u32, _y: u32| {
-            if x < x0 || x >= x1 {
-                [0, 0, 0]
-            } else {
-                EXPECTED[((x - x0) * 7 / (x1 - x0)) as usize]
+        let bars = |x0: u32, x1: u32| {
+            move |x: u32, _y: u32| {
+                if x < x0 || x >= x1 {
+                    [0, 0, 0]
+                } else {
+                    EXPECTED[((x - x0) * 7 / (x1 - x0)) as usize]
+                }
             }
         };
         assert!(is_no_signal_pattern(&frame_from_rgb(140, 40, bars(0, 140))));
-        assert!(is_no_signal_pattern(&frame_from_rgb(200, 40, bars(30, 170))));
+        assert!(is_no_signal_pattern(&frame_from_rgb(
+            200,
+            40,
+            bars(30, 170)
+        )));
     }
 
     #[test]
     fn rejects_normal_content() {
-        assert!(!is_no_signal_pattern(&frame_from_rgb(140, 40, |x, y| [(x * 2) as u8, (y * 5) as u8, 90])));
-        assert!(!is_no_signal_pattern(&frame_from_rgb(140, 40, |_, _| [0, 0, 0])));
-        assert!(!is_no_signal_pattern(&frame_from_rgb(4, 4, |_, _| [255, 255, 255])));
+        assert!(!is_no_signal_pattern(&frame_from_rgb(140, 40, |x, y| [
+            (x * 2) as u8,
+            (y * 5) as u8,
+            90
+        ])));
+        assert!(!is_no_signal_pattern(&frame_from_rgb(140, 40, |_, _| [
+            0, 0, 0
+        ])));
+        assert!(!is_no_signal_pattern(&frame_from_rgb(4, 4, |_, _| [
+            255, 255, 255
+        ])));
     }
 
     #[test]
@@ -124,7 +154,15 @@ mod tests {
             .flat_map(|_| (0..140u32).flat_map(|x| EXPECTED[(x * 7 / 140) as usize]))
             .collect();
         let yuyv = crate::convert::rgb_to_yuyv(&rgb, 140, 40);
-        let f = VideoFrame { format: GpuFormat::Yuyv, width: 140, height: 40, data: yuyv, seq: 0, captured_at: Instant::now(), bt709: false };
+        let f = VideoFrame {
+            format: GpuFormat::Yuyv,
+            width: 140,
+            height: 40,
+            data: yuyv,
+            seq: 0,
+            captured_at: Instant::now(),
+            bt709: false,
+        };
         assert!(is_no_signal_pattern(&f));
     }
 }

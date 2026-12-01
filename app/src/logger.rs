@@ -20,14 +20,23 @@ struct Logger {
 
 impl log::Log for Logger {
     fn enabled(&self, m: &log::Metadata) -> bool {
-        m.level() <= self.level && (m.target().starts_with("dezkvm") || m.target().starts_with("kvm_") || m.level() <= log::Level::Warn)
+        m.level() <= self.level
+            && (m.target().starts_with("dezkvm")
+                || m.target().starts_with("kvm_")
+                || m.level() <= log::Level::Warn)
     }
 
     fn log(&self, r: &log::Record) {
         if !self.enabled(r.metadata()) {
             return;
         }
-        let line = format!("[{:>9.3}] {:<5} {}: {}\n", self.start.elapsed().as_secs_f64(), r.level(), r.target(), r.args());
+        let line = format!(
+            "[{:>9.3}] {:<5} {}: {}\n",
+            self.start.elapsed().as_secs_f64(),
+            r.level(),
+            r.target(),
+            r.args()
+        );
         let _ = std::io::stderr().write_all(line.as_bytes());
         if self.written.load(Ordering::Relaxed) < MAX_FILE_BYTES {
             if let Some(f) = self.file.lock().as_mut() {
@@ -58,7 +67,12 @@ pub fn init(level: Option<&str>) {
         let _ = std::fs::create_dir_all(p.parent()?);
         File::create(p).ok()
     });
-    let logger = Box::leak(Box::new(Logger { level, file: Mutex::new(file), written: AtomicU64::new(0), start: Instant::now() }));
+    let logger = Box::leak(Box::new(Logger {
+        level,
+        file: Mutex::new(file),
+        written: AtomicU64::new(0),
+        start: Instant::now(),
+    }));
     let _ = log::set_logger(logger);
     log::set_max_level(level);
 }

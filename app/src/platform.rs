@@ -65,8 +65,8 @@ mod imp {
     use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, GetForegroundWindow, SetWindowsHookExW, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, LLKHF_EXTENDED,
-        LLKHF_INJECTED, LLKHF_UP, WH_KEYBOARD_LL,
+        CallNextHookEx, GetForegroundWindow, SetWindowsHookExW, UnhookWindowsHookEx,
+        KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, LLKHF_UP, WH_KEYBOARD_LL,
     };
     use winit::keyboard::{KeyCode, PhysicalKey};
     use winit::platform::scancode::PhysicalKeyExtScancode;
@@ -125,7 +125,14 @@ mod imp {
         };
         HWND.store(hwnd, Ordering::Relaxed);
         if HOOK.load(Ordering::Relaxed) == 0 {
-            let h = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(proc), GetModuleHandleW(std::ptr::null()), 0) };
+            let h = unsafe {
+                SetWindowsHookExW(
+                    WH_KEYBOARD_LL,
+                    Some(proc),
+                    GetModuleHandleW(std::ptr::null()),
+                    0,
+                )
+            };
             if h.is_null() {
                 log::warn!("SetWindowsHookExW failed");
                 return None;
@@ -149,7 +156,9 @@ mod imp {
 mod imp {
     use std::sync::OnceLock;
 
-    use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+    use winit::raw_window_handle::{
+        HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle,
+    };
     use winit::window::Window;
 
     use super::HookKey;
@@ -177,7 +186,16 @@ mod imp {
         let (dpy, win) = handles(window)?;
         let x = xlib()?;
         // owner_events = True: events still arrive through winit.
-        let r = unsafe { (x.XGrabKeyboard)(dpy, win, 1, x11_dl::xlib::GrabModeAsync, x11_dl::xlib::GrabModeAsync, 0) };
+        let r = unsafe {
+            (x.XGrabKeyboard)(
+                dpy,
+                win,
+                1,
+                x11_dl::xlib::GrabModeAsync,
+                x11_dl::xlib::GrabModeAsync,
+                0,
+            )
+        };
         unsafe { (x.XFlush)(dpy) };
         if r == x11_dl::xlib::GrabSuccess {
             Some("X11 keyboard grab")

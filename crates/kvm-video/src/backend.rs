@@ -33,7 +33,13 @@ pub trait CaptureStream: Send {
 pub const MOCK_ID: &str = "sim://video";
 
 pub fn mock_device() -> VideoDeviceRef {
-    VideoDeviceRef { id: MOCK_ID.into(), name: "Simulated capture card (demo)".into(), vid: None, pid: None, bus: None }
+    VideoDeviceRef {
+        id: MOCK_ID.into(),
+        name: "Simulated capture card (demo)".into(),
+        vid: None,
+        pid: None,
+        bus: None,
+    }
 }
 
 /// Enumerate capture devices (never panics).
@@ -58,7 +64,9 @@ pub fn list_modes(dev: &VideoDeviceRef) -> Result<Vec<Mode>, CaptureError> {
     #[allow(unreachable_code)]
     {
         let _ = dev;
-        Err(CaptureError::Unsupported("video capture is not supported on this platform".into()))
+        Err(CaptureError::Unsupported(
+            "video capture is not supported on this platform".into(),
+        ))
     }
 }
 
@@ -72,7 +80,9 @@ pub fn open(dev: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStream>, 
     #[allow(unreachable_code)]
     {
         let _ = (dev, mode);
-        Err(CaptureError::Unsupported("video capture is not supported on this platform".into()))
+        Err(CaptureError::Unsupported(
+            "video capture is not supported on this platform".into(),
+        ))
     }
 }
 
@@ -124,10 +134,15 @@ mod tests {
     #[test]
     fn vid_pid_parsing() {
         assert_eq!(
-            parse_vid_pid(r"\\?\usb#vid_534d&pid_2109&mi_00#7&2a3&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global"),
+            parse_vid_pid(
+                r"\\?\usb#vid_534d&pid_2109&mi_00#7&2a3&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global"
+            ),
             Some((0x534D, 0x2109))
         );
-        assert_eq!(parse_vid_pid("UVC Camera VendorID_21325 ProductID_8457"), Some((21325, 8457)));
+        assert_eq!(
+            parse_vid_pid("UVC Camera VendorID_21325 ProductID_8457"),
+            Some((21325, 8457))
+        );
         assert_eq!(parse_vid_pid("nothing"), None);
     }
 }

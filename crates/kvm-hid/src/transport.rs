@@ -62,7 +62,12 @@ impl SerialTransport {
             }
             Err(e) => return Err(to_io(e)),
         };
-        let mut t = Self { port, name: path.to_string(), baud, timeout: Duration::from_millis(20) };
+        let mut t = Self {
+            port,
+            name: path.to_string(),
+            baud,
+            timeout: Duration::from_millis(20),
+        };
         // Assert DTR/RTS: some adapters only power their level shifter then.
         let _ = t.port.write_data_terminal_ready(true);
         let _ = t.port.write_request_to_send(true);
@@ -79,19 +84,27 @@ impl Transport for SerialTransport {
 
     fn read(&mut self, buf: &mut [u8], timeout: Duration) -> io::Result<usize> {
         if timeout != self.timeout {
-            self.port.set_timeout(timeout.max(Duration::from_millis(1))).map_err(to_io)?;
+            self.port
+                .set_timeout(timeout.max(Duration::from_millis(1)))
+                .map_err(to_io)?;
             self.timeout = timeout;
         }
         match self.port.read(buf) {
             Ok(n) => Ok(n),
-            Err(e) if e.kind() == io::ErrorKind::TimedOut || e.kind() == io::ErrorKind::WouldBlock => Ok(0),
+            Err(e)
+                if e.kind() == io::ErrorKind::TimedOut || e.kind() == io::ErrorKind::WouldBlock =>
+            {
+                Ok(0)
+            }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(0),
             Err(e) => Err(e),
         }
     }
 
     fn clear_input(&mut self) -> io::Result<()> {
-        self.port.clear(serialport::ClearBuffer::Input).map_err(to_io)
+        self.port
+            .clear(serialport::ClearBuffer::Input)
+            .map_err(to_io)
     }
 
     fn set_baud(&mut self, baud: u32) -> io::Result<()> {

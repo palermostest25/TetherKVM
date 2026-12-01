@@ -271,7 +271,9 @@ pub fn parse_key(name: &str) -> Option<Usage> {
     }
     let mut chars = n.chars();
     if let (Some(c), None) = (chars.next(), chars.next()) {
-        return crate::layout::Layout::Us.lookup(c.to_ascii_lowercase()).map(|s| s.usage);
+        return crate::layout::Layout::Us
+            .lookup(c.to_ascii_lowercase())
+            .map(|s| s.usage);
     }
     if let Some(rest) = lower.strip_prefix("key") {
         if rest.len() == 1 {

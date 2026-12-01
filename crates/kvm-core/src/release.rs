@@ -124,7 +124,10 @@ impl ShortcutFilter {
     }
 
     fn chord_complete(&self) -> bool {
-        self.shortcut.groups().iter().all(|g| g.iter().any(|k| self.chord_held.contains(k)))
+        self.shortcut
+            .groups()
+            .iter()
+            .all(|g| g.iter().any(|k| self.chord_held.contains(k)))
     }
 
     /// Is an Escape press being held back right now?
@@ -238,7 +241,10 @@ mod tests {
         f.key(u::RIGHT_CTRL, true, t);
         f.key(u::C, true, t);
         f.key(u::C, false, t);
-        assert_eq!(f.key(u::RIGHT_CTRL, false, t), fwd(&[(u::RIGHT_CTRL, false)]));
+        assert_eq!(
+            f.key(u::RIGHT_CTRL, false, t),
+            fwd(&[(u::RIGHT_CTRL, false)])
+        );
         // And works again afterwards.
         f.key(u::RIGHT_CTRL, true, t);
         assert_eq!(f.key(u::RIGHT_CTRL, false, t), FilterAction::Release);
@@ -272,11 +278,17 @@ mod tests {
         let mut f = ShortcutFilter::new(ReleaseShortcut::RightCtrl, true, 800);
         assert_eq!(f.key(u::ESCAPE, true, t0), fwd(&[]));
         assert!(f.tick(t0 + Duration::from_millis(100)).is_none());
-        assert_eq!(f.key(u::ESCAPE, false, t0), fwd(&[(u::ESCAPE, true), (u::ESCAPE, false)]));
+        assert_eq!(
+            f.key(u::ESCAPE, false, t0),
+            fwd(&[(u::ESCAPE, true), (u::ESCAPE, false)])
+        );
 
         f.key(u::ESCAPE, true, t0);
         assert_eq!(f.next_deadline(), Some(t0 + Duration::from_millis(800)));
-        assert_eq!(f.tick(t0 + Duration::from_millis(900)), Some(FilterAction::Release));
+        assert_eq!(
+            f.tick(t0 + Duration::from_millis(900)),
+            Some(FilterAction::Release)
+        );
         // The eventual key-up just forwards a harmless release.
         assert_eq!(f.key(u::ESCAPE, false, t0), fwd(&[(u::ESCAPE, false)]));
     }
@@ -311,7 +323,10 @@ mod tests {
         let t = Instant::now();
         let mut f = ShortcutFilter::new(ReleaseShortcut::RightCtrl, true, 800);
         f.key(u::ESCAPE, true, t);
-        assert_eq!(f.key(u::A, true, t), fwd(&[(u::ESCAPE, true), (u::A, true)]));
+        assert_eq!(
+            f.key(u::A, true, t),
+            fwd(&[(u::ESCAPE, true), (u::A, true)])
+        );
         assert!(!f.esc_pending());
     }
 }

@@ -18,13 +18,23 @@ pub struct RelAccumulator {
 
 impl Default for RelAccumulator {
     fn default() -> Self {
-        Self { sensitivity: 1.0, carry_x: 0.0, carry_y: 0.0, pend_x: 0, pend_y: 0, max_backlog: 2048 }
+        Self {
+            sensitivity: 1.0,
+            carry_x: 0.0,
+            carry_y: 0.0,
+            pend_x: 0,
+            pend_y: 0,
+            max_backlog: 2048,
+        }
     }
 }
 
 impl RelAccumulator {
     pub fn new(sensitivity: f64) -> Self {
-        Self { sensitivity, ..Default::default() }
+        Self {
+            sensitivity,
+            ..Default::default()
+        }
     }
 
     pub fn add(&mut self, dx: f64, dy: f64) {
@@ -92,7 +102,13 @@ pub struct ScrollAccumulator {
 
 impl Default for ScrollAccumulator {
     fn default() -> Self {
-        Self { sensitivity: 1.0, pixels_per_detent: 40.0, invert: false, acc_x: 0.0, acc_y: 0.0 }
+        Self {
+            sensitivity: 1.0,
+            pixels_per_detent: 40.0,
+            invert: false,
+            acc_x: 0.0,
+            acc_y: 0.0,
+        }
     }
 }
 
@@ -171,7 +187,10 @@ mod tests {
 
     #[test]
     fn scroll_lines_and_invert() {
-        let mut s = ScrollAccumulator { sensitivity: 2.0, ..Default::default() };
+        let mut s = ScrollAccumulator {
+            sensitivity: 2.0,
+            ..Default::default()
+        };
         s.add(ScrollInput::Lines { x: 0.0, y: 1.0 });
         assert_eq!(s.take_vertical(), 2);
         s.invert = true;

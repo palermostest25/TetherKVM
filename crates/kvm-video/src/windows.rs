@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use kvm_core::identity::VideoDeviceRef;
 use nokhwa::pixel_format::RgbFormat;
-use nokhwa::utils::{ApiBackend, CameraFormat, CameraIndex, FrameFormat, RequestedFormat, RequestedFormatType};
+use nokhwa::utils::{
+    ApiBackend, CameraFormat, CameraIndex, FrameFormat, RequestedFormat, RequestedFormatType,
+};
 use nokhwa::{Camera, NokhwaError};
 
 use crate::backend::{parse_vid_pid, CaptureError, CaptureStream};
@@ -62,7 +64,13 @@ pub fn list_devices() -> Vec<VideoDeviceRef> {
         .map(|i| {
             let link = i.misc();
             let (vid, pid) = parse_vid_pid(&link).map_or((None, None), |(v, p)| (Some(v), Some(p)));
-            VideoDeviceRef { id: link, name: i.human_name(), vid, pid, bus: None }
+            VideoDeviceRef {
+                id: link,
+                name: i.human_name(),
+                vid,
+                pid,
+                bus: None,
+            }
         })
         .collect();
     out.sort_by(|a, b| b.capture_likelihood().cmp(&a.capture_likelihood()));
@@ -80,7 +88,12 @@ fn find_index(dev: &VideoDeviceRef) -> Result<CameraIndex, CaptureError> {
 }
 
 fn camera(index: CameraIndex, req: RequestedFormatType) -> Result<Camera, CaptureError> {
-    Camera::with_backend(index, RequestedFormat::new::<RgbFormat>(req), ApiBackend::MediaFoundation).map_err(map_err)
+    Camera::with_backend(
+        index,
+        RequestedFormat::new::<RgbFormat>(req),
+        ApiBackend::MediaFoundation,
+    )
+    .map_err(map_err)
 }
 
 pub fn list_modes(dev: &VideoDeviceRef) -> Result<Vec<Mode>, CaptureError> {
@@ -90,7 +103,12 @@ pub fn list_modes(dev: &VideoDeviceRef) -> Result<Vec<Mode>, CaptureError> {
     let mut modes: Vec<Mode> = formats
         .into_iter()
         .filter_map(|f| {
-            Some(Mode { width: f.width(), height: f.height(), fps: f.frame_rate(), format: to_format(f.format())? })
+            Some(Mode {
+                width: f.width(),
+                height: f.height(),
+                fps: f.frame_rate(),
+                format: to_format(f.format())?,
+            })
         })
         .collect();
     modes.dedup();
@@ -131,7 +149,8 @@ impl CaptureStream for MsmfStream {
         // internal queue so this returns the next frame as it arrives.
         let data = self.cam.frame_raw().map_err(|e| {
             let s = e.to_string();
-            if s.to_ascii_lowercase().contains("device") && s.to_ascii_lowercase().contains("remov") {
+            if s.to_ascii_lowercase().contains("device") && s.to_ascii_lowercase().contains("remov")
+            {
                 CaptureError::Disconnected
             } else {
                 CaptureError::Other(s)

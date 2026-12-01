@@ -29,7 +29,9 @@ impl Rect {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, Default,
+)]
 pub enum ScaleMode {
     /// Largest size that fits the viewport, preserving aspect ratio
     /// (letterboxed / pillarboxed).
@@ -57,7 +59,12 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        Self { mode: ScaleMode::Fit, zoom: 1.0, pan: (0.5, 0.5), aspect_override: None }
+        Self {
+            mode: ScaleMode::Fit,
+            zoom: 1.0,
+            pan: (0.5, 0.5),
+            aspect_override: None,
+        }
     }
 }
 
@@ -78,8 +85,18 @@ pub struct Placement {
 
 impl View {
     pub fn clamp(&mut self) {
-        self.zoom = if self.zoom.is_finite() { self.zoom.clamp(MIN_ZOOM, MAX_ZOOM) } else { 1.0 };
-        let fix = |v: f64| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 };
+        self.zoom = if self.zoom.is_finite() {
+            self.zoom.clamp(MIN_ZOOM, MAX_ZOOM)
+        } else {
+            1.0
+        };
+        let fix = |v: f64| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.5
+            }
+        };
         self.pan = (fix(self.pan.0), fix(self.pan.1));
     }
 
@@ -98,7 +115,11 @@ impl View {
             ScaleMode::Fill => (viewport.w / fw).max(viewport.h / fh),
             ScaleMode::Native => 1.0,
         };
-        let zoom = if self.zoom.is_finite() { self.zoom.clamp(MIN_ZOOM, MAX_ZOOM) } else { 1.0 };
+        let zoom = if self.zoom.is_finite() {
+            self.zoom.clamp(MIN_ZOOM, MAX_ZOOM)
+        } else {
+            1.0
+        };
         let s = base * zoom;
         let dw = fw * s;
         let dh = fh * s;
@@ -107,13 +128,22 @@ impl View {
                 vstart + (vlen - dlen) / 2.0
             } else {
                 let half = vlen / (2.0 * dlen);
-                let p = if pan.is_finite() { pan.clamp(half, 1.0 - half) } else { 0.5 };
+                let p = if pan.is_finite() {
+                    pan.clamp(half, 1.0 - half)
+                } else {
+                    0.5
+                };
                 vstart + vlen / 2.0 - p * dlen
             }
         };
         let x = axis(viewport.x, viewport.w, dw, self.pan.0);
         let y = axis(viewport.y, viewport.h, dh, self.pan.1);
-        Some(Placement { frame_rect: Rect::new(x, y, dw, dh), viewport, frame_w, frame_h })
+        Some(Placement {
+            frame_rect: Rect::new(x, y, dw, dh),
+            viewport,
+            frame_w,
+            frame_h,
+        })
     }
 }
 
@@ -152,14 +182,21 @@ impl Placement {
 
     /// Target pixel for normalised coordinates (for status display).
     pub fn normalized_to_pixel(&self, u: f64, v: f64) -> (u32, u32) {
-        let x = (u * self.frame_w as f64).floor().clamp(0.0, (self.frame_w - 1) as f64);
-        let y = (v * self.frame_h as f64).floor().clamp(0.0, (self.frame_h - 1) as f64);
+        let x = (u * self.frame_w as f64)
+            .floor()
+            .clamp(0.0, (self.frame_w - 1) as f64);
+        let y = (v * self.frame_h as f64)
+            .floor()
+            .clamp(0.0, (self.frame_h - 1) as f64);
         (x as u32, y as u32)
     }
 
     /// Screen position for normalised coordinates.
     pub fn from_normalized(&self, u: f64, v: f64) -> (f64, f64) {
-        (self.frame_rect.x + u * self.frame_rect.w, self.frame_rect.y + v * self.frame_rect.h)
+        (
+            self.frame_rect.x + u * self.frame_rect.w,
+            self.frame_rect.y + v * self.frame_rect.h,
+        )
     }
 
     /// Screen pixels per frame pixel.
@@ -170,10 +207,14 @@ impl Placement {
 
 /// Zoom around a screen point keeping the frame point under it fixed.
 pub fn zoom_at(view: &mut View, viewport: Rect, fw: u32, fh: u32, px: f64, py: f64, factor: f64) {
-    let Some(before) = view.place(viewport, fw, fh) else { return };
+    let Some(before) = view.place(viewport, fw, fh) else {
+        return;
+    };
     let (u, v) = before.to_normalized_clamped(px, py);
     view.zoom = (view.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
-    let Some(after) = view.place(viewport, fw, fh) else { return };
+    let Some(after) = view.place(viewport, fw, fh) else {
+        return;
+    };
     // Choose pan so that (u,v) lands at (px,py):  px = vx + vw/2 - pan*dw + u*dw
     let dw = after.frame_rect.w;
     let dh = after.frame_rect.h;
@@ -183,7 +224,9 @@ pub fn zoom_at(view: &mut View, viewport: Rect, fw: u32, fh: u32, px: f64, py: f
 
 /// Pan by a screen-space delta.
 pub fn pan_by(view: &mut View, viewport: Rect, fw: u32, fh: u32, dx: f64, dy: f64) {
-    let Some(p) = view.place(viewport, fw, fh) else { return };
+    let Some(p) = view.place(viewport, fw, fh) else {
+        return;
+    };
     // Start from the effective (clamped) pan so dragging feels immediate.
     let cur_u = (viewport.x + viewport.w / 2.0 - p.frame_rect.x) / p.frame_rect.w;
     let cur_v = (viewport.y + viewport.h / 2.0 - p.frame_rect.y) / p.frame_rect.h;
@@ -192,7 +235,12 @@ pub fn pan_by(view: &mut View, viewport: Rect, fw: u32, fh: u32, dx: f64, dy: f6
 }
 
 pub fn logical_to_physical(logical: f64, scale_factor: f64) -> f64 {
-    logical * if scale_factor > 0.0 && scale_factor.is_finite() { scale_factor } else { 1.0 }
+    logical
+        * if scale_factor > 0.0 && scale_factor.is_finite() {
+            scale_factor
+        } else {
+            1.0
+        }
 }
 
 #[cfg(test)]
@@ -206,7 +254,9 @@ mod tests {
     #[test]
     fn fit_letterbox_wide_window() {
         // 1920x1080 frame in a 2000x1000 viewport: pillarbox.
-        let p = View::default().place(Rect::new(0.0, 0.0, 2000.0, 1000.0), 1920, 1080).unwrap();
+        let p = View::default()
+            .place(Rect::new(0.0, 0.0, 2000.0, 1000.0), 1920, 1080)
+            .unwrap();
         let s = 1000.0 / 1080.0;
         assert!(approx(p.frame_rect.w, 1920.0 * s));
         assert!(approx(p.frame_rect.h, 1000.0));
@@ -242,9 +292,12 @@ mod tests {
 
     #[test]
     fn native_mode_and_target_pixels() {
-        let p = View { mode: ScaleMode::Native, ..Default::default() }
-            .place(Rect::new(0.0, 0.0, 3000.0, 2000.0), 1920, 1080)
-            .unwrap();
+        let p = View {
+            mode: ScaleMode::Native,
+            ..Default::default()
+        }
+        .place(Rect::new(0.0, 0.0, 3000.0, 2000.0), 1920, 1080)
+        .unwrap();
         assert!(approx(p.scale(), 1.0));
         let (u, v) = p.to_normalized(540.0 + 100.0, 460.0 + 50.0).unwrap();
         assert_eq!(p.normalized_to_pixel(u, v), (100, 50));
@@ -287,7 +340,9 @@ mod tests {
 
     #[test]
     fn clamped_mapping_for_drags() {
-        let p = View::default().place(Rect::new(0.0, 0.0, 1000.0, 1000.0), 1000, 500).unwrap();
+        let p = View::default()
+            .place(Rect::new(0.0, 0.0, 1000.0, 1000.0), 1000, 500)
+            .unwrap();
         assert_eq!(p.to_normalized_clamped(-50.0, -50.0), (0.0, 0.0));
         let (u, v) = p.to_normalized_clamped(5000.0, 5000.0);
         assert!(u > 0.999 && v > 0.999);
@@ -296,15 +351,24 @@ mod tests {
 
     #[test]
     fn degenerate_inputs() {
-        assert!(View::default().place(Rect::new(0.0, 0.0, 0.0, 10.0), 10, 10).is_none());
-        assert!(View::default().place(Rect::new(0.0, 0.0, 10.0, 10.0), 0, 10).is_none());
+        assert!(View::default()
+            .place(Rect::new(0.0, 0.0, 0.0, 10.0), 10, 10)
+            .is_none());
+        assert!(View::default()
+            .place(Rect::new(0.0, 0.0, 10.0, 10.0), 0, 10)
+            .is_none());
     }
 
     #[test]
     fn aspect_override() {
         // A 4:3 source scaled into a 1920x1080 frame shown at 4:3.
-        let v = View { aspect_override: Some(4.0 / 3.0), ..Default::default() };
-        let p = v.place(Rect::new(0.0, 0.0, 1600.0, 900.0), 1920, 1080).unwrap();
+        let v = View {
+            aspect_override: Some(4.0 / 3.0),
+            ..Default::default()
+        };
+        let p = v
+            .place(Rect::new(0.0, 0.0, 1600.0, 900.0), 1920, 1080)
+            .unwrap();
         assert!(approx(p.frame_rect.h, 900.0));
         assert!(approx(p.frame_rect.w, 1200.0));
     }

@@ -134,7 +134,8 @@ impl AviWriter {
             self.out.write_all(&[0])?;
         }
         let flags = if jpeg.is_empty() { 0 } else { 0x10 };
-        self.index.push((flags, (pos - self.movi_start) as u32, jpeg.len() as u32));
+        self.index
+            .push((flags, (pos - self.movi_start) as u32, jpeg.len() as u32));
         self.frames += 1;
         self.bytes = self.out.stream_position()?;
         Ok(())
@@ -212,8 +213,14 @@ impl Recording {
         let path = if self.part == 0 {
             self.base.clone()
         } else {
-            let stem = self.base.file_stem().and_then(|s| s.to_str()).unwrap_or("recording").to_string();
-            self.base.with_file_name(format!("{stem}_part{}.avi", self.part + 1))
+            let stem = self
+                .base
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("recording")
+                .to_string();
+            self.base
+                .with_file_name(format!("{stem}_part{}.avi", self.part + 1))
         };
         self.part += 1;
         self.writer = Some(AviWriter::create(&path, self.width, self.height, self.fps)?);
@@ -230,12 +237,14 @@ impl Recording {
     }
 
     pub fn bytes(&self) -> u64 {
-        self.files.len().saturating_sub(1) as u64 * MAX_FILE + self.writer.as_ref().map_or(0, |w| w.size())
+        self.files.len().saturating_sub(1) as u64 * MAX_FILE
+            + self.writer.as_ref().map_or(0, |w| w.size())
     }
 
     /// Write a JPEG captured at `at`, inserting drop markers to keep time.
     pub fn push(&mut self, jpeg: &[u8], at: Instant) -> io::Result<()> {
-        let slot = (at.saturating_duration_since(self.started).as_secs_f64() * self.fps as f64).round() as u64;
+        let slot = (at.saturating_duration_since(self.started).as_secs_f64() * self.fps as f64)
+            .round() as u64;
         if slot < self.written {
             // Faster than the nominal rate: skip this frame.
             self.dropped += 1;
@@ -281,7 +290,12 @@ pub fn write_png(path: &Path, rgb: &[u8], width: u32, height: u32) -> io::Result
 pub fn encode_jpeg(rgb: &[u8], width: u32, height: u32, quality: u8) -> io::Result<Vec<u8>> {
     let mut out = Vec::with_capacity(rgb.len() / 8);
     jpeg_encoder::Encoder::new(&mut out, quality)
-        .encode(rgb, width as u16, height as u16, jpeg_encoder::ColorType::Rgb)
+        .encode(
+            rgb,
+            width as u16,
+            height as u16,
+            jpeg_encoder::ColorType::Rgb,
+        )
         .map_err(io::Error::other)?;
     Ok(out)
 }
@@ -316,7 +330,14 @@ fn civil_from_unix(t: i64) -> (i64, u32, u32, u32, u32, u32) {
     let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     let y = if m <= 2 { y + 1 } else { y };
-    (y, m, d, (secs / 3600) as u32, ((secs % 3600) / 60) as u32, (secs % 60) as u32)
+    (
+        y,
+        m,
+        d,
+        (secs / 3600) as u32,
+        ((secs % 3600) / 60) as u32,
+        (secs % 60) as u32,
+    )
 }
 
 #[cfg(test)]
@@ -343,7 +364,10 @@ mod tests {
         let files = r.finish().unwrap();
         let data = std::fs::read(&files[0]).unwrap();
         assert_eq!(&data[0..4], b"RIFF");
-        assert_eq!(u32::from_le_bytes(data[4..8].try_into().unwrap()) as usize, data.len() - 8);
+        assert_eq!(
+            u32::from_le_bytes(data[4..8].try_into().unwrap()) as usize,
+            data.len() - 8
+        );
         assert_eq!(&data[8..12], b"AVI ");
         // avih total frames at offset 32 + 16 = 48
         let total = u32::from_le_bytes(data[48..52].try_into().unwrap());

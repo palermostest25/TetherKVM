@@ -38,19 +38,35 @@ fn format_rank(f: PixelFormat) -> u32 {
 /// laptop screen), then frame rate up to 60, then a raw format to skip JPEG
 /// decoding. Explicit requests are honoured as closely as possible.
 pub fn select_mode(modes: &[Mode], req: &ModeRequest) -> Option<Mode> {
-    let candidates: Vec<&Mode> = modes.iter().filter(|m| format_ok(req.format, m.format)).collect();
-    let candidates = if candidates.is_empty() { modes.iter().collect() } else { candidates };
+    let candidates: Vec<&Mode> = modes
+        .iter()
+        .filter(|m| format_ok(req.format, m.format))
+        .collect();
+    let candidates = if candidates.is_empty() {
+        modes.iter().collect()
+    } else {
+        candidates
+    };
     if candidates.is_empty() {
         return None;
     }
     if let (Some(w), Some(h)) = (req.width, req.height) {
-        let exact: Vec<&&Mode> = candidates.iter().filter(|m| m.width == w && m.height == h).collect();
+        let exact: Vec<&&Mode> = candidates
+            .iter()
+            .filter(|m| m.width == w && m.height == h)
+            .collect();
         if !exact.is_empty() {
             let want_fps = req.fps.unwrap_or(60);
             return exact
                 .into_iter()
                 .max_by_key(|m| {
-                    let fps_score = if m.fps == 0 { 0 } else if m.fps <= want_fps { m.fps * 10 } else { want_fps * 10 - (m.fps - want_fps) };
+                    let fps_score = if m.fps == 0 {
+                        0
+                    } else if m.fps <= want_fps {
+                        m.fps * 10
+                    } else {
+                        want_fps * 10 - (m.fps - want_fps)
+                    };
                     (fps_score, format_rank(m.format))
                 })
                 .map(|m| **m);
@@ -59,7 +75,12 @@ pub fn select_mode(modes: &[Mode], req: &ModeRequest) -> Option<Mode> {
         let target = (w as i64) * (h as i64);
         return candidates
             .iter()
-            .min_by_key(|m| (((m.width as i64) * (m.height as i64) - target).abs(), u32::MAX - m.fps))
+            .min_by_key(|m| {
+                (
+                    ((m.width as i64) * (m.height as i64) - target).abs(),
+                    u32::MAX - m.fps,
+                )
+            })
             .map(|m| **m);
     }
     const CAP_PIXELS: u64 = 1920 * 1080;
@@ -72,7 +93,11 @@ pub fn select_mode(modes: &[Mode], req: &ModeRequest) -> Option<Mode> {
         .max_by_key(|m| {
             let px = (m.width as u64) * (m.height as u64);
             // Above the cap, smaller is better (so 1080p beats 4K).
-            let res_score = if px <= CAP_PIXELS { px } else { CAP_PIXELS.saturating_sub(px - CAP_PIXELS) / 2 };
+            let res_score = if px <= CAP_PIXELS {
+                px
+            } else {
+                CAP_PIXELS.saturating_sub(px - CAP_PIXELS) / 2
+            };
             let fps = match req.fps {
                 Some(f) => u32::MAX - m.fps.abs_diff(f),
                 None => m.fps.min(60),
@@ -87,7 +112,12 @@ mod tests {
     use super::*;
 
     fn m(w: u32, h: u32, fps: u32, format: PixelFormat) -> Mode {
-        Mode { width: w, height: h, fps, format }
+        Mode {
+            width: w,
+            height: h,
+            fps,
+            format,
+        }
     }
 
     /// Typical MS2109 mode list.
@@ -124,21 +154,51 @@ mod tests {
 
     #[test]
     fn explicit_request_and_format_filter() {
-        let req = ModeRequest { width: Some(1280), height: Some(720), fps: Some(30), format: FormatPreference::Auto };
-        assert_eq!(select_mode(&ms2109(), &req).unwrap(), m(1280, 720, 30, PixelFormat::Mjpeg));
-        let req = ModeRequest { width: Some(1280), height: Some(720), fps: None, format: FormatPreference::Yuyv };
-        assert_eq!(select_mode(&ms2109(), &req).unwrap(), m(1280, 720, 10, PixelFormat::Yuyv));
-        let req = ModeRequest { format: FormatPreference::Yuyv, ..Default::default() };
-        assert_eq!(select_mode(&ms2109(), &req).unwrap(), m(640, 480, 30, PixelFormat::Yuyv));
+        let req = ModeRequest {
+            width: Some(1280),
+            height: Some(720),
+            fps: Some(30),
+            format: FormatPreference::Auto,
+        };
+        assert_eq!(
+            select_mode(&ms2109(), &req).unwrap(),
+            m(1280, 720, 30, PixelFormat::Mjpeg)
+        );
+        let req = ModeRequest {
+            width: Some(1280),
+            height: Some(720),
+            fps: None,
+            format: FormatPreference::Yuyv,
+        };
+        assert_eq!(
+            select_mode(&ms2109(), &req).unwrap(),
+            m(1280, 720, 10, PixelFormat::Yuyv)
+        );
+        let req = ModeRequest {
+            format: FormatPreference::Yuyv,
+            ..Default::default()
+        };
+        assert_eq!(
+            select_mode(&ms2109(), &req).unwrap(),
+            m(640, 480, 30, PixelFormat::Yuyv)
+        );
         // Unavailable size: closest.
-        let req = ModeRequest { width: Some(1366), height: Some(768), ..Default::default() };
+        let req = ModeRequest {
+            width: Some(1366),
+            height: Some(768),
+            ..Default::default()
+        };
         assert_eq!(select_mode(&ms2109(), &req).unwrap().width, 1280);
     }
 
     #[test]
     fn unknown_fps_and_empty() {
         assert!(select_mode(&[], &ModeRequest::default()).is_none());
-        let s = select_mode(&[m(800, 600, 0, PixelFormat::Yuyv)], &ModeRequest::default()).unwrap();
+        let s = select_mode(
+            &[m(800, 600, 0, PixelFormat::Yuyv)],
+            &ModeRequest::default(),
+        )
+        .unwrap();
         assert_eq!(s.width, 800);
     }
 }

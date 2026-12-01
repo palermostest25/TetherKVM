@@ -223,7 +223,11 @@ pub fn keyboard(addr: u8, modifiers: u8, keys: &[u8; 6]) -> Frame {
 /// and volume) is exposed through [`MediaKey`] because the bit order of the
 /// remaining two bytes is ambiguous in the published table.
 pub fn media(addr: u8, bitmap: [u8; 3]) -> Frame {
-    encode(addr, Cmd::SendKbMedia as u8, &[0x02, bitmap[0], bitmap[1], bitmap[2]])
+    encode(
+        addr,
+        Cmd::SendKbMedia as u8,
+        &[0x02, bitmap[0], bitmap[1], bitmap[2]],
+    )
 }
 
 /// ACPI keys (report id 1): bit0 power, bit1 sleep, bit2 wake-up.
@@ -366,7 +370,7 @@ pub enum UsbStringKind {
 /// Map a position inside a `w` x `h` area to the chip's absolute space using
 /// the formula from the datasheet (`4096 * x / X_MAX`), clamped to 4095.
 pub fn to_abs(pos: f64, extent: f64) -> u16 {
-    if !(extent > 0.0) || !pos.is_finite() {
+    if extent.is_nan() || extent <= 0.0 || !pos.is_finite() {
         return 0;
     }
     let v = (pos * ABS_RANGE as f64 / extent).floor();
@@ -711,7 +715,10 @@ mod tests {
 
     #[test]
     fn get_info_checksum_matches_document() {
-        assert_eq!(get_info(0).as_bytes(), &[0x57, 0xAB, 0x00, 0x01, 0x00, 0x03]);
+        assert_eq!(
+            get_info(0).as_bytes(),
+            &[0x57, 0xAB, 0x00, 0x01, 0x00, 0x03]
+        );
     }
 
     #[test]
@@ -794,7 +801,11 @@ mod tests {
             s ^= s >> 17;
             s ^= s << 5;
             let b = (s & 0xFF) as u8;
-            let chunk = if s & 0x100 != 0 { vec![0x57, 0xAB, b] } else { vec![b] };
+            let chunk = if s & 0x100 != 0 {
+                vec![0x57, 0xAB, b]
+            } else {
+                vec![b]
+            };
             p.push(&chunk);
             while p.next_reply().is_some() {}
         }
