@@ -191,7 +191,7 @@ mod tests {
         let mut out = Vec::new();
         assert_eq!(decode_rgba(&jpg, &mut out).unwrap(), (64, 48));
         let mut max_err = 0;
-        for (o, i) in out.chunks_exact(4).zip(rgb.chunks_exact(3)) {
+        for (o, i) in out.as_chunks::<4>().0.iter().zip(rgb.as_chunks::<3>().0) {
             for c in 0..3 {
                 max_err = max_err.max((o[c] as i32 - i[c] as i32).abs());
             }

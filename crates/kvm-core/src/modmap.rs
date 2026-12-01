@@ -27,8 +27,8 @@ impl ModifierMapping {
     pub fn label(self) -> &'static str {
         match self {
             ModifierMapping::None => "As pressed",
-            ModifierMapping::MacToPc => "Mac → PC (⌘ sends Ctrl, Ctrl sends Win)",
-            ModifierMapping::SwapAltGui => "Swap Alt and Win/⌘",
+            ModifierMapping::MacToPc => "Mac → PC (Cmd sends Ctrl, Ctrl sends Win)",
+            ModifierMapping::SwapAltGui => "Swap Alt and Win/Cmd",
         }
     }
 

@@ -35,7 +35,12 @@ pub fn to_rgb(format: GpuFormat, w: u32, h: u32, data: &[u8], bt709: bool) -> Ve
     let mut out = vec![0u8; w * h * 3];
     match format {
         GpuFormat::Rgba => {
-            for (o, i) in out.chunks_exact_mut(3).zip(data.chunks_exact(4)) {
+            for (o, i) in out
+                .as_chunks_mut::<3>()
+                .0
+                .iter_mut()
+                .zip(data.as_chunks::<4>().0)
+            {
                 o.copy_from_slice(&i[..3]);
             }
         }
@@ -44,7 +49,7 @@ pub fn to_rgb(format: GpuFormat, w: u32, h: u32, data: &[u8], bt709: bool) -> Ve
             for row in 0..h {
                 let src = &data[(row * w * 2).min(data.len())..((row + 1) * w * 2).min(data.len())];
                 let dst = &mut out[row * w * 3..(row + 1) * w * 3];
-                for (px, quad) in src.chunks_exact(4).enumerate() {
+                for (px, quad) in src.as_chunks::<4>().0.iter().enumerate() {
                     let (y0, u, y1, v) = if uyvy {
                         (quad[1], quad[0], quad[3], quad[2])
                     } else {

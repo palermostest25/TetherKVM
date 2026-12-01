@@ -1,0 +1,6 @@
+# Pinned so that new compiler lints cannot break CI (`clippy -D warnings`)
+# without a code change. Update deliberately.
+[toolchain]
+channel = "1.97.0"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

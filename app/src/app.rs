@@ -1251,6 +1251,7 @@ impl ApplicationHandler<UserEvent> for App {
             window.theme(),
             max_tex,
         ));
+        ui::install_fonts(&self.egui_ctx);
         self.apply_theme(window.theme());
         self.window = Some(window.clone());
         window.request_redraw();

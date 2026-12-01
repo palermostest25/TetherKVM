@@ -171,6 +171,20 @@ const WARN: Color32 = Color32::from_rgb(0xF5, 0xA5, 0x24);
 const ERR: Color32 = Color32::from_rgb(0xFF, 0x45, 0x3A);
 const IDLE: Color32 = Color32::from_rgb(0x8E, 0x8E, 0x93);
 
+/// Install fonts: egui's bundled Ubuntu Light, with Hack as a fallback for
+/// symbols Ubuntu lacks (arrows). No system fonts are loaded.
+pub fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    if fonts.font_data.contains_key("Hack") {
+        if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+            if !fam.iter().any(|f| f == "Hack") {
+                fam.push("Hack".to_owned());
+            }
+        }
+    }
+    ctx.set_fonts(fonts);
+}
+
 pub fn apply_style(ctx: &egui::Context, dark: bool) {
     let mut visuals = if dark {
         egui::Visuals::dark()
@@ -331,12 +345,12 @@ fn toolbar(ui: &mut Ui, f: &mut Frame) {
         ui.separator();
         keys_menu(ui, f);
         if icons::button(ui, Icon::Clipboard, f.ui.paste_open, None)
-            .on_hover_text("Type text into the target through the keyboard (Ctrl/⌘+Shift+V types the clipboard)")
+            .on_hover_text("Type text into the target through the keyboard (Ctrl/Cmd+Shift+V types the clipboard)")
             .clicked()
         {
             f.ui.paste_open = !f.ui.paste_open;
         }
-        if icons::button(ui, Icon::Keyboard, f.ui.osk_open, None).on_hover_text("On-screen keyboard (Ctrl/⌘+Shift+K)").clicked() {
+        if icons::button(ui, Icon::Keyboard, f.ui.osk_open, None).on_hover_text("On-screen keyboard (Ctrl/Cmd+Shift+K)").clicked() {
             f.ui.osk_open = !f.ui.osk_open;
         }
         let abs = f.settings.mouse.mode == MouseMode::Absolute;
@@ -351,13 +365,13 @@ fn toolbar(ui: &mut Ui, f: &mut Frame) {
             f.actions.push(Action::SetMouseMode(if abs { MouseMode::Relative } else { MouseMode::Absolute }));
         }
         ui.separator();
-        if icons::button(ui, Icon::Camera, false, None).on_hover_text("Screenshot (Ctrl/⌘+Shift+S)").clicked() {
+        if icons::button(ui, Icon::Camera, false, None).on_hover_text("Screenshot (Ctrl/Cmd+Shift+S)").clicked() {
             f.actions.push(Action::Screenshot);
         }
         let recording = f.ui.video.recording.is_some();
         let rec_color = if recording { Some(ERR) } else { None };
         if icons::button(ui, Icon::Record, recording, rec_color)
-            .on_hover_text(if recording { "Stop recording (Ctrl/⌘+Shift+R)" } else { "Record video to a local MJPEG AVI file (Ctrl/⌘+Shift+R)" })
+            .on_hover_text(if recording { "Stop recording (Ctrl/Cmd+Shift+R)" } else { "Record video to a local MJPEG AVI file (Ctrl/Cmd+Shift+R)" })
             .clicked()
         {
             f.actions.push(Action::ToggleRecording);
@@ -368,7 +382,7 @@ fn toolbar(ui: &mut Ui, f: &mut Frame) {
         view_menu(ui, f);
         #[cfg(feature = "audio")]
         audio_menu(ui, f);
-        if icons::button(ui, Icon::Gear, f.ui.settings_open, None).on_hover_text("Settings (Ctrl/⌘+,)").clicked() {
+        if icons::button(ui, Icon::Gear, f.ui.settings_open, None).on_hover_text("Settings (Ctrl/Cmd+,)").clicked() {
             f.ui.settings_open = !f.ui.settings_open;
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -746,7 +760,7 @@ fn view_menu(ui: &mut Ui, f: &mut Frame) {
             ui.horizontal(|ui| {
                 if ui
                     .button(" - ")
-                    .on_hover_text("Zoom out (Ctrl/⌘ -)")
+                    .on_hover_text("Zoom out (Ctrl/Cmd -)")
                     .clicked()
                 {
                     f.actions.push(Action::Zoom(0.8));
@@ -754,7 +768,7 @@ fn view_menu(ui: &mut Ui, f: &mut Frame) {
                 ui.label(format!("{:.0}%", f.view.zoom * 100.0));
                 if ui
                     .button(" + ")
-                    .on_hover_text("Zoom in (Ctrl/⌘ +, or Ctrl/⌘ + wheel over the video)")
+                    .on_hover_text("Zoom in (Ctrl/Cmd +, or Ctrl/Cmd + wheel over the video)")
                     .clicked()
                 {
                     f.actions.push(Action::Zoom(1.25));
@@ -1235,7 +1249,7 @@ fn tab_general(ui: &mut Ui, f: &mut Frame) {
     hint(ui, "Screenshots (PNG) and recordings (MJPEG AVI) are only saved when you ask for them. Nothing leaves this computer.");
     section(ui, "Shortcuts (when not controlling the target)");
     let p = if cfg!(target_os = "macos") {
-        "⌘"
+        "Cmd"
     } else {
         "Ctrl"
     };
@@ -1489,7 +1503,7 @@ fn platform_shortcut_note() -> &'static str {
     if cfg!(target_os = "windows") {
         "Uses a low-level keyboard hook while controlling. Ctrl+Alt+Delete is always handled by Windows; use Keys › System › Ctrl+Alt+Delete."
     } else if cfg!(target_os = "macos") {
-        "macOS keeps ⌘Tab, ⌘Space and Mission Control shortcuts for itself; use the Keys menu to send them. All other ⌘ shortcuts reach the target."
+        "macOS keeps CmdTab, CmdSpace and Mission Control shortcuts for itself; use the Keys menu to send them. All other Cmd shortcuts reach the target."
     } else {
         "Works on X11 (keyboard grab). On Wayland the compositor keeps its own shortcuts; use the Keys menu to send them."
     }
@@ -2043,6 +2057,8 @@ fn osk_window(ctx: &egui::Context, f: &mut Frame) {
     let mut open = true;
     egui::Window::new("On-screen keyboard")
         .open(&mut open)
+        .pivot(Align2::CENTER_BOTTOM)
+        .default_pos(ctx.content_rect().center_bottom() - Vec2::new(0.0, 36.0))
         .resizable(false)
         .collapsible(true)
         .show(ctx, |ui| {
@@ -2229,6 +2245,8 @@ fn paste_window(ctx: &egui::Context, f: &mut Frame) {
     let mut open = true;
     egui::Window::new("Type text into the target")
         .open(&mut open)
+        .pivot(Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center())
         .default_width(420.0)
         .show(ctx, |ui| {
             ui.add(
