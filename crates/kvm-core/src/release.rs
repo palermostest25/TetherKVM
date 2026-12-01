@@ -92,7 +92,10 @@ pub struct ShortcutFilter {
     pub shortcut: ReleaseShortcut,
     pub esc_hold: bool,
     pub esc_hold_time: Duration,
+    /// All keys currently held (for the "Escape alone" rule).
     held: Vec<Usage>,
+    /// Chord member keys currently held.
+    chord_held: Vec<Usage>,
     armed: bool,
     spoiled: bool,
     esc_pending: Option<Instant>,
@@ -105,6 +108,7 @@ impl ShortcutFilter {
             esc_hold,
             esc_hold_time: Duration::from_millis(esc_hold_ms.max(200)),
             held: Vec::new(),
+            chord_held: Vec::new(),
             armed: false,
             spoiled: false,
             esc_pending: None,
@@ -113,13 +117,14 @@ impl ShortcutFilter {
 
     pub fn reset(&mut self) {
         self.held.clear();
+        self.chord_held.clear();
         self.armed = false;
         self.spoiled = false;
         self.esc_pending = None;
     }
 
     fn chord_complete(&self) -> bool {
-        self.shortcut.groups().iter().all(|g| g.iter().any(|k| self.held.contains(k)))
+        self.shortcut.groups().iter().all(|g| g.iter().any(|k| self.chord_held.contains(k)))
     }
 
     /// Is an Escape press being held back right now?
@@ -128,16 +133,33 @@ impl ShortcutFilter {
     }
 
     /// Feed a local key event (key repeats must be filtered by the caller).
+    ///
+    /// The release chord is tracked as a *sequence*: it starts when the first
+    /// chord key goes down, is spoiled by any other key pressed while chord
+    /// keys are held, and fires when a chord key is released after the full
+    /// chord was held. Keys held from before the sequence started are
+    /// ignored, so a stale "held" key (lost key-up event) can never disable
+    /// the release shortcut.
     pub fn key(&mut self, usage: Usage, down: bool, now: Instant) -> FilterAction {
+        let member = self.shortcut.member(usage);
         if down {
             if !self.held.contains(&usage) {
                 self.held.push(usage);
             }
-            if !self.shortcut.member(usage) {
+            if member {
+                if self.chord_held.is_empty() {
+                    self.spoiled = false;
+                    self.armed = false;
+                }
+                if !self.chord_held.contains(&usage) {
+                    self.chord_held.push(usage);
+                }
+                if !self.spoiled && self.chord_complete() {
+                    self.armed = true;
+                }
+            } else if !self.chord_held.is_empty() {
                 self.spoiled = true;
                 self.armed = false;
-            } else if !self.spoiled && self.chord_complete() {
-                self.armed = true;
             }
             if usage == u::ESCAPE && self.esc_hold && self.held.len() == 1 {
                 self.esc_pending = Some(now);
@@ -151,19 +173,21 @@ impl ShortcutFilter {
             FilterAction::Forward(vec![(usage, true)])
         } else {
             self.held.retain(|&k| k != usage);
-            let fire = self.armed && !self.spoiled && self.shortcut.member(usage);
-            if self.held.is_empty() {
-                self.spoiled = false;
-                self.armed = false;
-            } else if fire {
-                // Fire once, on the first chord key released.
-                self.armed = false;
-                self.spoiled = true;
-            }
-            if usage == u::ESCAPE {
-                if self.esc_pending.take().is_some() {
-                    return FilterAction::Forward(vec![(u::ESCAPE, true), (u::ESCAPE, false)]);
+            let mut fire = false;
+            if member && self.chord_held.contains(&usage) {
+                fire = self.armed && !self.spoiled;
+                self.chord_held.retain(|&k| k != usage);
+                if fire {
+                    // Fire once, on the first chord key released.
+                    self.armed = false;
+                    self.spoiled = true;
                 }
+                if self.chord_held.is_empty() {
+                    self.armed = false;
+                }
+            }
+            if usage == u::ESCAPE && self.esc_pending.take().is_some() {
+                return FilterAction::Forward(vec![(u::ESCAPE, true), (u::ESCAPE, false)]);
             }
             if fire {
                 return FilterAction::Release;
@@ -180,7 +204,6 @@ impl ShortcutFilter {
             // The Escape key itself is still physically down; ignore its
             // eventual key-up by forgetting it now.
             self.held.retain(|&k| k != u::ESCAPE);
-            self.spoiled = true;
             return Some(FilterAction::Release);
         }
         None
@@ -265,6 +288,22 @@ mod tests {
         f.key(u::LEFT_CTRL, true, t);
         f.key(u::LEFT_SHIFT, true, t);
         assert_eq!(f.key(u::ESCAPE, true, t), fwd(&[(u::ESCAPE, true)]));
+    }
+
+    #[test]
+    fn stale_or_earlier_keys_do_not_block_release() {
+        let t = Instant::now();
+        let mut f = ShortcutFilter::new(ReleaseShortcut::RightCtrl, false, 800);
+        // A key whose release event was lost stays "held" forever.
+        f.key(u::A, true, t);
+        f.key(u::RIGHT_CTRL, true, t);
+        assert_eq!(f.key(u::RIGHT_CTRL, false, t), FilterAction::Release);
+        // xdotool-style Left Ctrl + Right Ctrl sequence.
+        let mut f = ShortcutFilter::new(ReleaseShortcut::RightCtrl, false, 800);
+        f.key(u::LEFT_CTRL, true, t);
+        f.key(u::RIGHT_CTRL, true, t);
+        f.key(u::LEFT_CTRL, false, t);
+        assert_eq!(f.key(u::RIGHT_CTRL, false, t), FilterAction::Release);
     }
 
     #[test]
