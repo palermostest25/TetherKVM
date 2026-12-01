@@ -442,11 +442,12 @@ fn unknown_silent_ports_stop_being_probed_until_rescan() {
         },
         HidOptions::default(),
     );
-    std::thread::sleep(Duration::from_secs(14));
-    let probes = m.frames_received();
-    assert_eq!(probes, 0, "unpowered chip never parses frames");
+    wait_until("give up", Duration::from_secs(60), || {
+        c.status().ignored_ports.iter().any(|p| p == MOCK_PATH)
+    });
+    assert_eq!(m.frames_received(), 0, "unpowered chip never parses frames");
     m.update(|cfg| cfg.powered = true);
-    std::thread::sleep(Duration::from_secs(6));
+    std::thread::sleep(Duration::from_secs(7));
     assert_ne!(
         c.status().state,
         LinkState::Connected,

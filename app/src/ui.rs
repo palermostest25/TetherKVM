@@ -556,6 +556,16 @@ fn hid_menu(ui: &mut Ui, f: &mut Frame) {
                     ui.label(RichText::new(e).color(WARN).small());
                 }
             }
+            if !f.ui.hid.ignored_ports.is_empty() {
+                ui.label(
+                    RichText::new(format!(
+                        "No answer from {}; not probed automatically any more. Rescan to retry.",
+                        f.ui.hid.ignored_ports.join(", ")
+                    ))
+                    .weak()
+                    .small(),
+                );
+            }
             ui.separator();
             let ports = f.ui.hid.ports.clone();
             if ports.is_empty() {

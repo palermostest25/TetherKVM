@@ -163,6 +163,9 @@ pub struct HidStatus {
     pub notice: Option<String>,
     /// Increments every time a new connection is established.
     pub connection_serial: u64,
+    /// Ports that never answered and are no longer probed automatically
+    /// (until they are re-plugged or the user rescans).
+    pub ignored_ports: Vec<String>,
 }
 
 impl HidStatus {
@@ -549,7 +552,12 @@ impl Worker {
                 }
                 Ok(None) => {
                     log::info!("no CH9329 answer on {}", desc.path);
-                    *self.probe_failures.entry(desc.path.clone()).or_insert(0) += 1;
+                    let n = self.probe_failures.entry(desc.path.clone()).or_insert(0);
+                    *n += 1;
+                    if *n == MAX_AUTO_PROBES {
+                        let path = desc.path.clone();
+                        self.set_status(|s| s.ignored_ports.push(path));
+                    }
                     let is_pref = self
                         .opts
                         .preferred
@@ -1138,6 +1146,7 @@ impl Worker {
                 self.user_disconnected = false;
                 self.probe_backoff.clear();
                 self.probe_failures.clear();
+                self.set_status(|s| s.ignored_ports.clear());
                 self.next_scan = Instant::now();
             }
             Control::SetOptions(o) => {
