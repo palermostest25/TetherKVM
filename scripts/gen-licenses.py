@@ -64,7 +64,7 @@ def main() -> int:
         lines.append("")
         lines.append(", ".join(f"{p['name']} {p['version']}" for p in by_license[lic]))
         lines.append("")
-    (ROOT / "THIRD_PARTY_LICENSES.md").write_text("\n".join(lines))
+    (ROOT / "THIRD_PARTY_LICENSES.md").write_text("\n".join(lines), encoding="utf-8")
 
     full = ["DezKVM Desktop - third-party licence texts", "=" * 44, ""]
     missing = []
@@ -84,7 +84,7 @@ def main() -> int:
         for f in files:
             try:
                 full.append(f"[{f.name}]")
-                full.append(f.read_text(errors="replace").strip())
+                full.append(f.read_text(encoding="utf-8", errors="replace").strip())
             except OSError:
                 pass
         full.append("")
@@ -96,7 +96,7 @@ def main() -> int:
         for name, key in (("LICENSE-APACHE", "Apache-2.0"), ("LICENSE-MIT", "MIT"), ("LICENSE-ZLIB", "Zlib")):
             f = src / name
             if key not in appendix and f.is_file():
-                appendix[key] = f.read_text(errors="replace").strip()
+                appendix[key] = f.read_text(encoding="utf-8", errors="replace").strip()
     full.append("=" * 78)
     full.append("Standard licence texts referenced above")
     full.append("=" * 78)
@@ -104,7 +104,7 @@ def main() -> int:
         full.append(f"--- {key} ---")
         full.append(text)
         full.append("")
-    (ROOT / "THIRD_PARTY_LICENSES_FULL.txt").write_text("\n".join(full))
+    (ROOT / "THIRD_PARTY_LICENSES_FULL.txt").write_text("\n".join(full), encoding="utf-8")
     print(f"{len(pkgs)} crates, {len(by_license)} licence kinds; {len(missing)} without a licence file")
     return 0
 
