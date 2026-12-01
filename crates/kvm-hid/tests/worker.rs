@@ -435,13 +435,67 @@ fn manual_disconnect_stops_auto_connect() {
 fn unknown_silent_ports_stop_being_probed_until_rescan() {
     // A powered-off / non-KVM device that never answers must not be opened
     // (and DTR-toggled) forever; a manual rescan probes it again.
-    let (c, m) = start(MockConfig { powered: false, ..Default::default() }, HidOptions::default());
+    let (c, m) = start(
+        MockConfig {
+            powered: false,
+            ..Default::default()
+        },
+        HidOptions::default(),
+    );
     std::thread::sleep(Duration::from_secs(14));
     let probes = m.frames_received();
     assert_eq!(probes, 0, "unpowered chip never parses frames");
     m.update(|cfg| cfg.powered = true);
     std::thread::sleep(Duration::from_secs(6));
-    assert_ne!(c.status().state, LinkState::Connected, "gave up after repeated failures");
+    assert_ne!(
+        c.status().state,
+        LinkState::Connected,
+        "gave up after repeated failures"
+    );
     c.control(Control::Rescan);
-    wait_until("connect after rescan", Duration::from_secs(10), || connected(&c));
+    wait_until("connect after rescan", Duration::from_secs(10), || {
+        connected(&c)
+    });
+}
+
+#[test]
+fn releasing_in_relative_mode_does_not_move_the_cursor() {
+    // Regression: release-all used to send an absolute report to clear the
+    // other pointer interface, which teleported the target cursor.
+    let opts = HidOptions {
+        mouse_mode: MouseMode::Relative,
+        ..Default::default()
+    };
+    let (c, m) = start(MockConfig::default(), opts);
+    wait_until("connect", Duration::from_secs(5), || connected(&c));
+    settle(&c, &m);
+    m.reset_target();
+    c.input(InputEvent::MoveRel {
+        dx: 100.0,
+        dy: 50.0,
+    });
+    settle(&c, &m);
+    let before = m.target().cursor;
+    assert!((before.0 - 1060.0).abs() < 1.0 && (before.1 - 590.0).abs() < 1.0);
+    c.input(InputEvent::ReleaseAll);
+    settle(&c, &m);
+    assert_eq!(m.target().cursor, before);
+    // A button held in absolute mode is still released after switching.
+    c.control(Control::SetOptions(HidOptions::default()));
+    c.input(InputEvent::Button {
+        button: MouseButton::Left,
+        down: true,
+    });
+    settle(&c, &m);
+    c.control(Control::SetOptions(opts_rel()));
+    c.input(InputEvent::ReleaseAll);
+    settle(&c, &m);
+    assert_eq!(m.target().buttons, 0);
+}
+
+fn opts_rel() -> HidOptions {
+    HidOptions {
+        mouse_mode: MouseMode::Relative,
+        ..Default::default()
+    }
 }

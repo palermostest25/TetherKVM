@@ -131,8 +131,12 @@ drained immediately; macOS uses `alwaysDiscardsLateVideoFrames`.
   Escape. The pointer is grabbed natively:
   * relative mode: `CursorGrabMode::Locked` (macOS, Wayland) or `Confined`
     (Windows, X11) with **raw device deltas** (`DeviceEvent::MouseMotion` —
-    Raw Input on Windows, XInput2 raw events on X11), so motion never stops
-    at a screen edge;
+    Raw Input on Windows, relative-pointer on Wayland), so motion never
+    stops at a screen edge. On X11 the deltas come from a private XInput2
+    connection (`platform::x11_raw`) feeding the HID worker directly: with
+    XI ≥ 2.1 the X server delivers raw events both to root-window selections
+    and to the grabbing client, so winit reports every motion twice while
+    the pointer is grabbed (found by the end-to-end test);
   * absolute mode: `Confined`, mapping the (accelerated) cursor position
     through the letterbox; where only `Locked` exists (macOS) a virtual
     pointer integrates the deltas and a local cursor is drawn.

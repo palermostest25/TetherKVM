@@ -225,3 +225,144 @@ mod imp {
     }
     pub fn release(_window: &Window) {}
 }
+
+/// XInput2 raw pointer motion read on a private X connection (Linux/X11).
+///
+/// While the pointer is grabbed, X delivers raw events both to the root
+/// window selection and to the grabbing client, so winit reports every
+/// motion twice. A separate connection holds no grab and receives exactly one
+/// raw (unaccelerated) event per device motion.
+#[cfg(target_os = "linux")]
+pub mod x11_raw {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use std::thread::JoinHandle;
+
+    use x11_dl::xinput2::{self, XInput2};
+    use x11_dl::xlib::{self, Xlib};
+
+    pub struct RawMotion {
+        stop: Arc<AtomicBool>,
+        thread: Option<JoinHandle<()>>,
+    }
+
+    impl Drop for RawMotion {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+            if let Some(t) = self.thread.take() {
+                let _ = t.join();
+            }
+        }
+    }
+
+    /// Start delivering raw motion deltas to `sink`. Returns `None` when
+    /// XInput2 is unavailable (the caller falls back to winit's events).
+    pub fn start(sink: Box<dyn Fn(f64, f64) + Send>) -> Option<RawMotion> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<bool>();
+        let stop2 = stop.clone();
+        let thread = std::thread::Builder::new()
+            .name("x11-raw-motion".into())
+            .spawn(move || unsafe {
+                let (Ok(x), Ok(xi)) = (Xlib::open(), XInput2::open()) else {
+                    let _ = ready_tx.send(false);
+                    return;
+                };
+                let dpy = (x.XOpenDisplay)(std::ptr::null());
+                if dpy.is_null() {
+                    let _ = ready_tx.send(false);
+                    return;
+                }
+                let name = c"XInputExtension";
+                let (mut opcode, mut ev, mut err) = (0, 0, 0);
+                // XI 2.1+ semantics deliver raw events to root-window
+                // selections even while another client holds a grab.
+                let (mut major, mut minor) = (2, 2);
+                if (x.XQueryExtension)(dpy, name.as_ptr(), &mut opcode, &mut ev, &mut err) == 0
+                    || (xi.XIQueryVersion)(dpy, &mut major, &mut minor) != 0
+                    || (major, minor) < (2, 1)
+                {
+                    (x.XCloseDisplay)(dpy);
+                    let _ = ready_tx.send(false);
+                    return;
+                }
+                let mut mask = [0u8; 4];
+                xinput2::XISetMask(&mut mask, xinput2::XI_RawMotion);
+                let mut em = xinput2::XIEventMask {
+                    deviceid: xinput2::XIAllMasterDevices,
+                    mask_len: mask.len() as i32,
+                    mask: mask.as_mut_ptr(),
+                };
+                (xi.XISelectEvents)(dpy, (x.XDefaultRootWindow)(dpy), &mut em, 1);
+                (x.XFlush)(dpy);
+                let _ = ready_tx.send(true);
+                let fd = (x.XConnectionNumber)(dpy);
+                while !stop2.load(Ordering::SeqCst) {
+                    if (x.XPending)(dpy) == 0 {
+                        let mut pfd = libc_pollfd {
+                            fd,
+                            events: 1,
+                            revents: 0,
+                        };
+                        poll(&mut pfd, 1, 50);
+                        continue;
+                    }
+                    let mut event: xlib::XEvent = std::mem::zeroed();
+                    (x.XNextEvent)(dpy, &mut event);
+                    if event.get_type() != xlib::GenericEvent {
+                        continue;
+                    }
+                    let cookie = &mut event.generic_event_cookie;
+                    if cookie.extension != opcode || (x.XGetEventData)(dpy, cookie) == 0 {
+                        continue;
+                    }
+                    if cookie.evtype == xinput2::XI_RawMotion {
+                        let raw = &*(cookie.data as *const xinput2::XIRawEvent);
+                        let mask = std::slice::from_raw_parts(
+                            raw.valuators.mask,
+                            raw.valuators.mask_len as usize,
+                        );
+                        let mut value = raw.raw_values;
+                        let (mut dx, mut dy) = (0.0, 0.0);
+                        for i in 0..(raw.valuators.mask_len * 8) {
+                            if xinput2::XIMaskIsSet(mask, i) {
+                                match i {
+                                    0 => dx = value.read_unaligned(),
+                                    1 => dy = value.read_unaligned(),
+                                    _ => {}
+                                }
+                                value = value.add(1);
+                            }
+                        }
+                        if dx != 0.0 || dy != 0.0 {
+                            sink(dx, dy);
+                        }
+                    }
+                    (x.XFreeEventData)(dpy, cookie);
+                }
+                (x.XCloseDisplay)(dpy);
+            })
+            .ok()?;
+        match ready_rx.recv() {
+            Ok(true) => Some(RawMotion {
+                stop,
+                thread: Some(thread),
+            }),
+            _ => {
+                let _ = thread.join();
+                None
+            }
+        }
+    }
+
+    #[repr(C)]
+    struct libc_pollfd {
+        fd: i32,
+        events: i16,
+        revents: i16,
+    }
+
+    extern "C" {
+        fn poll(fds: *mut libc_pollfd, nfds: u64, timeout: i32) -> i32;
+    }
+}

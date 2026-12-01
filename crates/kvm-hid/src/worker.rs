@@ -187,6 +187,17 @@ impl HidStatus {
 
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
 
+/// A cloneable, thread-safe way to send input to the worker (used by
+/// platform raw-input threads).
+#[derive(Clone)]
+pub struct InputSender(Sender<Msg>);
+
+impl InputSender {
+    pub fn send(&self, e: InputEvent) {
+        let _ = self.0.send(Msg::Input(e));
+    }
+}
+
 /// Handle owned by the UI.
 pub struct HidController {
     tx: Sender<Msg>,
@@ -220,6 +231,10 @@ impl HidController {
 
     pub fn control(&self, c: Control) {
         let _ = self.tx.send(Msg::Control(c));
+    }
+
+    pub fn input_sender(&self) -> InputSender {
+        InputSender(self.tx.clone())
     }
 
     pub fn status(&self) -> HidStatus {
@@ -299,6 +314,12 @@ struct Worker {
     rel: RelAccumulator,
     scroll: ScrollAccumulator,
     abs_dirty: bool,
+    /// Buttons may be held on the absolute / relative pointer interface.
+    /// Releasing the *other* interface needs a report on it, and an absolute
+    /// report always carries a position, so it is only sent when needed
+    /// (otherwise the target cursor would jump).
+    abs_buttons_held: bool,
+    rel_buttons_held: bool,
     link: Option<Link>,
     job: Option<Job>,
     user_disconnected: bool,
@@ -335,6 +356,8 @@ impl Worker {
             notify,
             state: HidState::new(),
             abs_dirty: false,
+            abs_buttons_held: false,
+            rel_buttons_held: false,
             link: None,
             job: None,
             user_disconnected: false,
@@ -570,6 +593,8 @@ impl Worker {
         self.link = None;
         self.job = None;
         self.state = HidState::new();
+        self.abs_buttons_held = false;
+        self.rel_buttons_held = false;
         self.rel.clear();
         self.scroll.clear();
         self.next_scan = Instant::now() + Duration::from_millis(300);
@@ -783,13 +808,16 @@ impl Worker {
         for r in reports {
             self.send(r)?;
         }
-        // Buttons may also be held on the *other* pointing device of the
-        // composite (absolute vs relative interface).
-        let other = match mode {
-            MouseMode::Absolute => self.state.rel_report(0, 0, 0),
-            MouseMode::Relative => self.state.abs_report(0),
-        };
-        self.send(other)
+        // Buttons may also be held on the *other* pointing interface of the
+        // composite device (absolute vs relative).
+        match mode {
+            MouseMode::Absolute if self.rel_buttons_held => {
+                self.send(self.state.rel_report(0, 0, 0))?
+            }
+            MouseMode::Relative if self.abs_buttons_held => self.send(self.state.abs_report(0))?,
+            _ => {}
+        }
+        Ok(())
     }
 
     fn send_opt(&mut self, r: Option<HidReport>) -> Result<(), SendErr> {
@@ -806,6 +834,11 @@ impl Worker {
         };
         if !link.responsive {
             return Ok(());
+        }
+        match r {
+            HidReport::MouseAbs { buttons, .. } => self.abs_buttons_held = buttons != 0,
+            HidReport::MouseRel { buttons, .. } => self.rel_buttons_held = buttons != 0,
+            _ => {}
         }
         let frame = r.to_ch9329(addr);
         let start = Instant::now();

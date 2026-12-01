@@ -124,6 +124,9 @@ pub struct App {
     egui_wants_pointer: bool,
     pending_actions: Vec<Action>,
     next_ui_repaint: Option<Instant>,
+    /// X11: raw motion from a private connection (see platform::x11_raw).
+    #[cfg(target_os = "linux")]
+    x11_raw: Option<crate::platform::x11_raw::RawMotion>,
 }
 
 pub fn run(args: Args) -> Result<(), String> {
@@ -258,6 +261,8 @@ impl App {
             egui_wants_pointer: false,
             pending_actions: Vec::new(),
             next_ui_repaint: None,
+            #[cfg(target_os = "linux")]
+            x11_raw: None,
         }
     }
 
@@ -354,6 +359,16 @@ impl App {
         if mode == MouseMode::Relative && grab == Grab::Confined {
             self.recenter_pointer();
         }
+        #[cfg(target_os = "linux")]
+        if mode == MouseMode::Relative && is_x11(&window) {
+            let tx = self.session.hid.input_sender();
+            self.x11_raw = crate::platform::x11_raw::start(Box::new(move |dx, dy| {
+                tx.send(InputEvent::MoveRel { dx, dy })
+            }));
+            if self.x11_raw.is_none() {
+                log::warn!("XInput2 raw motion unavailable; using winit device events");
+            }
+        }
         let keyboard_grab = if self.settings.keyboard.capture_system_shortcuts {
             self.kb_grab.grab(&window)
         } else {
@@ -392,6 +407,10 @@ impl App {
                 let _ = w.set_cursor_position(PhysicalPosition::new(x, y));
             }
             self.kb_grab.release(&w);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.x11_raw = None;
         }
         self.capture.active = false;
         self.capture.virtual_pointer = None;
@@ -1134,6 +1153,15 @@ impl App {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn is_x11(window: &Window) -> bool {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    matches!(
+        window.window_handle().map(|h| h.as_raw()),
+        Ok(RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_))
+    )
+}
+
 fn open_path(p: &std::path::Path) {
     let cmd = if cfg!(target_os = "windows") {
         "explorer"
@@ -1247,12 +1275,20 @@ impl ApplicationHandler<UserEvent> for App {
             return;
         }
         if let DeviceEvent::MouseMotion { delta } = event {
+            // On X11 a private XInput2 connection supplies relative motion
+            // (winit's copies are duplicated while the pointer is grabbed).
+            #[cfg(target_os = "linux")]
+            let raw_thread = self.x11_raw.is_some();
+            #[cfg(not(target_os = "linux"))]
+            let raw_thread = false;
             match self.capture.mode {
                 MouseMode::Relative => {
-                    self.session.hid.input(InputEvent::MoveRel {
-                        dx: delta.0,
-                        dy: delta.1,
-                    });
+                    if !raw_thread {
+                        self.session.hid.input(InputEvent::MoveRel {
+                            dx: delta.0,
+                            dy: delta.1,
+                        });
+                    }
                     if self.capture.grab == Grab::Confined {
                         // Keep the hidden pointer away from the edges; the
                         // deltas themselves come from raw input.

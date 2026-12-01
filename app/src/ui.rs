@@ -1103,6 +1103,8 @@ fn settings_window(ctx: &egui::Context, f: &mut Frame) {
     let mut open = true;
     egui::Window::new("Settings")
         .open(&mut open)
+        .pivot(Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center())
         .collapsible(false)
         .resizable(true)
         .default_size([560.0, 460.0])

@@ -6,4 +6,6 @@ pub mod mock;
 pub mod transport;
 pub mod worker;
 
-pub use worker::{Control, HidController, HidOptions, HidStatus, InputEvent, LinkState};
+pub use worker::{
+    Control, HidController, HidOptions, HidStatus, InputEvent, InputSender, LinkState,
+};

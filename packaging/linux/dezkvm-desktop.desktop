@@ -6,6 +6,6 @@ Comment=Control a computer through an HDMI capture card and a CH9329 USB KVM cab
 Exec=dezkvm-desktop
 Icon=dezkvm-desktop
 Terminal=false
-Categories=Utility;System;RemoteAccess;
+Categories=Network;RemoteAccess;
 Keywords=KVM;HDMI;capture;CH9329;remote;console;BIOS;
 StartupWMClass=dezkvm-desktop
