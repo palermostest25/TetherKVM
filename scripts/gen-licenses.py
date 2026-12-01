@@ -55,8 +55,9 @@ def main() -> int:
         "licence texts are in THIRD_PARTY_LICENSES_FULL.txt next to the application.",
         "",
         "Design and protocol ideas: DezKVM-Go (Toby Chui, GPL-3.0) and LinkKVM (MIT).",
-        "Fonts: Ubuntu Light (Ubuntu Font Licence 1.0) and Hack (MIT / Bitstream Vera)",
-        "via egui's default font set.",
+        "Fonts: Inter by The Inter Project Authors (SIL Open Font License 1.1,",
+        "bundled in app/assets/fonts), and Ubuntu Light (Ubuntu Font Licence 1.0) and",
+        "Hack (MIT / Bitstream Vera) via egui's default font set.",
         "",
     ]
     for lic in sorted(by_license):
@@ -67,6 +68,11 @@ def main() -> int:
     (ROOT / "THIRD_PARTY_LICENSES.md").write_text("\n".join(lines), encoding="utf-8")
 
     full = ["DezKVM Desktop - third-party licence texts", "=" * 44, ""]
+    ofl = ROOT / "app" / "assets" / "fonts" / "OFL-Inter.txt"
+    if ofl.is_file():
+        full += ["-" * 78, "Inter font (app/assets/fonts)  (OFL-1.1)", "https://github.com/rsms/inter", "-" * 78]
+        full.append(ofl.read_text(encoding="utf-8").strip())
+        full.append("")
     missing = []
     for p in pkgs:
         src = Path(p["manifest_path"]).parent

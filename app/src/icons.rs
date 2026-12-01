@@ -23,6 +23,8 @@ pub enum Icon {
     ChevronUp,
     ChevronDown,
     Close,
+    Command,
+    Monitor,
 }
 
 fn p(r: Rect, x: f32, y: f32) -> Pos2 {
@@ -173,6 +175,23 @@ pub fn paint(painter: &Painter, r: Rect, icon: Icon, color: Color32) {
                 vec![p(r, 0.2, 0.34), p(r, 0.5, 0.66), p(r, 0.8, 0.34)],
                 s,
             ));
+        }
+        Icon::Monitor => {
+            let screen = Rect::from_min_max(p(r, 0.02, 0.08), p(r, 0.98, 0.72));
+            painter.rect_stroke(screen, rr(0.10), s, StrokeKind::Middle);
+            painter.line_segment([p(r, 0.5, 0.74), p(r, 0.5, 0.88)], s);
+            painter.line_segment([p(r, 0.28, 0.92), p(r, 0.72, 0.92)], s);
+        }
+        Icon::Command => {
+            // The ⌘ glyph from the bundled Inter font.
+            let size = r.height() * 1.15;
+            painter.text(
+                r.center(),
+                egui::Align2::CENTER_CENTER,
+                "⌘",
+                egui::FontId::proportional(size),
+                color,
+            );
         }
         Icon::Close => {
             painter.line_segment([p(r, 0.2, 0.2), p(r, 0.8, 0.8)], s);

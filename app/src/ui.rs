@@ -165,72 +165,203 @@ pub struct Frame<'a> {
 
 // ----- style ------------------------------------------------------------
 
-const ACCENT: Color32 = Color32::from_rgb(0x3D, 0x8B, 0xFF);
-const OK: Color32 = Color32::from_rgb(0x34, 0xC7, 0x59);
-const WARN: Color32 = Color32::from_rgb(0xF5, 0xA5, 0x24);
-const ERR: Color32 = Color32::from_rgb(0xFF, 0x45, 0x3A);
-const IDLE: Color32 = Color32::from_rgb(0x8E, 0x8E, 0x93);
+const ACCENT: Color32 = Color32::from_rgb(0x4C, 0x8D, 0xFF);
+const OK: Color32 = Color32::from_rgb(0x32, 0xD1, 0x74);
+const WARN: Color32 = Color32::from_rgb(0xFF, 0xB0, 0x2E);
+const ERR: Color32 = Color32::from_rgb(0xFF, 0x52, 0x52);
+const IDLE: Color32 = Color32::from_rgb(0x8A, 0x90, 0x9A);
 
-/// Install fonts: egui's bundled Ubuntu Light, with Hack as a fallback for
-/// symbols Ubuntu lacks (arrows). No system fonts are loaded.
+pub const SEMIBOLD: &str = "semibold";
+
+fn semibold() -> egui::FontFamily {
+    egui::FontFamily::Name(SEMIBOLD.into())
+}
+
+/// Bundled fonts only (no system fonts): Inter for the interface, Hack for
+/// monospace and as a symbol fallback.
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
-    if fonts.font_data.contains_key("Hack") {
-        if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-            if !fam.iter().any(|f| f == "Hack") {
-                fam.push("Hack".to_owned());
-            }
-        }
+    fonts.font_data.insert(
+        "Inter".into(),
+        Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/fonts/Inter-Regular.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        "Inter-SemiBold".into(),
+        Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/fonts/Inter-SemiBold.ttf"
+        ))),
+    );
+    let prop = fonts
+        .families
+        .entry(egui::FontFamily::Proportional)
+        .or_default();
+    prop.insert(0, "Inter".into());
+    if !prop.iter().any(|f| f == "Hack") {
+        prop.push("Hack".into());
     }
+    let mut bold = vec!["Inter-SemiBold".to_string(), "Inter".to_string()];
+    bold.extend(
+        fonts
+            .families
+            .get(&egui::FontFamily::Proportional)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .skip(1),
+    );
+    fonts.families.insert(semibold(), bold);
     ctx.set_fonts(fonts);
 }
 
+/// Colours that are not part of egui's visuals.
+#[derive(Clone, Copy)]
+struct Palette {
+    chrome: Color32,
+    raised: Color32,
+    hover: Color32,
+    border: Color32,
+    muted: Color32,
+}
+
+fn palette(dark: bool) -> Palette {
+    if dark {
+        Palette {
+            chrome: Color32::from_rgb(0x14, 0x16, 0x1A),
+            raised: Color32::from_rgb(0x20, 0x23, 0x29),
+            hover: Color32::from_rgb(0x2A, 0x2E, 0x36),
+            border: Color32::from_rgb(0x2B, 0x2F, 0x37),
+            muted: Color32::from_rgb(0x8F, 0x96, 0xA1),
+        }
+    } else {
+        Palette {
+            chrome: Color32::from_rgb(0xF5, 0xF6, 0xF8),
+            raised: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            hover: Color32::from_rgb(0xE8, 0xEB, 0xEF),
+            border: Color32::from_rgb(0xDD, 0xE1, 0xE6),
+            muted: Color32::from_rgb(0x6B, 0x72, 0x7D),
+        }
+    }
+}
+
+fn pal(ui: &Ui) -> Palette {
+    palette(ui.visuals().dark_mode)
+}
+
 pub fn apply_style(ctx: &egui::Context, dark: bool) {
-    let mut visuals = if dark {
+    let p = palette(dark);
+    let mut v = if dark {
         egui::Visuals::dark()
     } else {
         egui::Visuals::light()
     };
-    visuals.selection.bg_fill = ACCENT.linear_multiply(if dark { 0.55 } else { 0.35 });
-    visuals.selection.stroke = Stroke::new(1.0, ACCENT);
-    visuals.hyperlink_color = ACCENT;
-    let r = CornerRadius::same(6);
-    visuals.window_corner_radius = CornerRadius::same(10);
-    visuals.menu_corner_radius = CornerRadius::same(8);
-    for w in [
-        &mut visuals.widgets.noninteractive,
-        &mut visuals.widgets.inactive,
-        &mut visuals.widgets.hovered,
-        &mut visuals.widgets.active,
-        &mut visuals.widgets.open,
-    ] {
-        w.corner_radius = r;
-    }
-    if dark {
-        visuals.panel_fill = Color32::from_rgb(0x1C, 0x1C, 0x1F);
-        visuals.window_fill = Color32::from_rgb(0x22, 0x22, 0x26);
-        visuals.extreme_bg_color = Color32::from_rgb(0x12, 0x12, 0x14);
+    v.selection.bg_fill = ACCENT.linear_multiply(if dark { 0.45 } else { 0.25 });
+    v.selection.stroke = Stroke::new(1.0, if dark { Color32::WHITE } else { ACCENT });
+    v.hyperlink_color = ACCENT;
+    v.panel_fill = p.chrome;
+    v.window_fill = if dark {
+        Color32::from_rgb(0x1A, 0x1D, 0x22)
     } else {
-        visuals.panel_fill = Color32::from_rgb(0xF4, 0xF4, 0xF6);
-        visuals.window_fill = Color32::from_rgb(0xFC, 0xFC, 0xFD);
+        Color32::WHITE
+    };
+    v.faint_bg_color = if dark {
+        Color32::from_rgb(0x1E, 0x21, 0x27)
+    } else {
+        Color32::from_rgb(0xF4, 0xF5, 0xF7)
+    };
+    v.extreme_bg_color = if dark {
+        Color32::from_rgb(0x0F, 0x11, 0x14)
+    } else {
+        Color32::from_rgb(0xF0, 0xF2, 0xF5)
+    };
+    v.window_stroke = Stroke::new(1.0, p.border);
+    v.window_corner_radius = CornerRadius::same(12);
+    v.menu_corner_radius = CornerRadius::same(10);
+    v.window_shadow = egui::epaint::Shadow {
+        offset: [0, 8],
+        blur: 28,
+        spread: 0,
+        color: Color32::from_black_alpha(if dark { 110 } else { 40 }),
+    };
+    v.popup_shadow = egui::epaint::Shadow {
+        offset: [0, 6],
+        blur: 18,
+        spread: 0,
+        color: Color32::from_black_alpha(if dark { 100 } else { 36 }),
+    };
+    let text = if dark {
+        Color32::from_rgb(0xE7, 0xE9, 0xEC)
+    } else {
+        Color32::from_rgb(0x1F, 0x23, 0x29)
+    };
+    let w = &mut v.widgets;
+    w.noninteractive.bg_stroke = Stroke::new(1.0, p.border);
+    w.noninteractive.fg_stroke = Stroke::new(1.0, text);
+    w.inactive.weak_bg_fill = p.raised;
+    w.inactive.bg_fill = p.raised;
+    w.inactive.bg_stroke = Stroke::new(1.0, p.border);
+    w.inactive.fg_stroke = Stroke::new(1.0, text);
+    w.hovered.weak_bg_fill = p.hover;
+    w.hovered.bg_fill = p.hover;
+    w.hovered.bg_stroke = Stroke::new(1.0, p.border);
+    w.hovered.fg_stroke = Stroke::new(1.0, text);
+    w.hovered.expansion = 0.0;
+    w.active.weak_bg_fill = p.hover;
+    w.active.bg_fill = p.hover;
+    w.active.bg_stroke = Stroke::new(1.0, ACCENT);
+    w.active.expansion = 0.0;
+    w.open.weak_bg_fill = p.hover;
+    w.open.bg_fill = p.hover;
+    for s in [
+        &mut w.noninteractive,
+        &mut w.inactive,
+        &mut w.hovered,
+        &mut w.active,
+        &mut w.open,
+    ] {
+        s.corner_radius = CornerRadius::same(7);
     }
-    visuals.window_shadow.spread = 0;
-    visuals.window_shadow.blur = 18;
-    visuals.popup_shadow.blur = 12;
-    ctx.set_visuals(visuals);
+    ctx.set_visuals(v);
     ctx.global_style_mut(|s| {
-        s.spacing.item_spacing = Vec2::new(6.0, 5.0);
-        s.spacing.button_padding = Vec2::new(8.0, 3.0);
-        s.spacing.interact_size.y = 22.0;
-        s.spacing.menu_margin = egui::Margin::same(6);
-        s.spacing.window_margin = egui::Margin::same(12);
+        use egui::{FontFamily, FontId, TextStyle};
+        s.text_styles = [
+            (
+                TextStyle::Small,
+                FontId::new(11.0, FontFamily::Proportional),
+            ),
+            (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)),
+            (
+                TextStyle::Button,
+                FontId::new(13.0, FontFamily::Proportional),
+            ),
+            (TextStyle::Heading, FontId::new(17.0, semibold())),
+            (
+                TextStyle::Monospace,
+                FontId::new(12.0, FontFamily::Monospace),
+            ),
+        ]
+        .into();
+        s.spacing.item_spacing = Vec2::new(8.0, 6.0);
+        s.spacing.button_padding = Vec2::new(10.0, 4.0);
+        s.spacing.interact_size = Vec2::new(36.0, 26.0);
+        s.spacing.menu_margin = egui::Margin::same(8);
+        s.spacing.window_margin = egui::Margin::same(16);
+        s.spacing.combo_width = 180.0;
+        s.spacing.slider_width = 160.0;
+        s.spacing.icon_width = 15.0;
+        s.spacing.icon_spacing = 6.0;
         s.animation_time = 0.08;
     });
 }
 
 fn dot(ui: &mut Ui, color: Color32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(9.0), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
     ui.painter().circle_filled(rect.center(), 4.0, color);
+    if color == OK {
+        ui.painter()
+            .circle_filled(rect.center(), 6.0, color.linear_multiply(0.18));
+    }
 }
 
 fn hid_color(h: &HidStatus) -> Color32 {
@@ -262,15 +393,121 @@ fn release_label(s: &Settings) -> String {
     t
 }
 
+/// A rounded "device chip": status dot, title, detail; opens a menu.
+fn chip_menu(
+    ui: &mut Ui,
+    color: Color32,
+    title: &str,
+    detail: &str,
+    tooltip: Option<String>,
+    add: impl FnOnce(&mut Ui),
+) {
+    let p = pal(ui);
+    let title_g = ui.painter().layout_no_wrap(
+        title.to_string(),
+        egui::FontId::new(12.5, semibold()),
+        ui.visuals().text_color(),
+    );
+    let detail_g = ui.painter().layout_no_wrap(
+        detail.to_string(),
+        egui::FontId::new(12.0, egui::FontFamily::Proportional),
+        p.muted,
+    );
+    let pad = 10.0;
+    let w = pad
+        + 10.0
+        + 7.0
+        + title_g.size().x
+        + if detail.is_empty() {
+            0.0
+        } else {
+            6.0 + detail_g.size().x
+        }
+        + 8.0
+        + 9.0
+        + pad;
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 28.0), egui::Sense::click());
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
+    let fill = if resp.hovered() || open {
+        p.hover
+    } else {
+        p.raised
+    };
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(14),
+        fill,
+        Stroke::new(1.0, p.border),
+        egui::StrokeKind::Inside,
+    );
+    let mut x = rect.left() + pad;
+    let cy = rect.center().y;
+    if color == OK {
+        ui.painter()
+            .circle_filled(egui::pos2(x + 5.0, cy), 6.0, color.linear_multiply(0.2));
+    }
+    ui.painter()
+        .circle_filled(egui::pos2(x + 5.0, cy), 4.0, color);
+    x += 17.0;
+    ui.painter().galley(
+        egui::pos2(x, cy - title_g.size().y / 2.0),
+        title_g.clone(),
+        Color32::WHITE,
+    );
+    x += title_g.size().x;
+    if !detail.is_empty() {
+        x += 6.0;
+        ui.painter().galley(
+            egui::pos2(x, cy - detail_g.size().y / 2.0),
+            detail_g.clone(),
+            p.muted,
+        );
+        x += detail_g.size().x;
+    }
+    x += 8.0;
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(egui::pos2(x + 4.5, cy + 0.5), Vec2::splat(9.0)),
+        Icon::ChevronDown,
+        p.muted,
+    );
+    let resp = match tooltip {
+        Some(t) => resp.on_hover_text(t),
+        None => resp,
+    };
+    egui::Popup::menu(&resp).show(|ui| {
+        ui.set_min_width(rect.width().max(300.0));
+        add(ui);
+    });
+}
+
+/// A menu section header inside popups.
+fn menu_header(ui: &mut Ui, text: &str) {
+    ui.add_space(2.0);
+    ui.label(
+        RichText::new(text.to_uppercase())
+            .size(10.5)
+            .color(pal(ui).muted)
+            .family(semibold()),
+    );
+}
+
 // ----- main entry -------------------------------------------------------------
 
 pub fn draw(root: &mut Ui, f: &mut Frame) {
     let ctx = root.ctx().clone();
+    let p = palette(ctx.global_style().visuals.dark_mode);
     let autohide = f.fullscreen && f.settings.general.autohide_toolbar_fullscreen && f.has_video;
     let show_toolbar = !autohide || f.ui.reveal_toolbar;
     let toolbar_frame = egui::Frame::new()
-        .fill(ctx.global_style().visuals.panel_fill)
-        .inner_margin(egui::Margin::symmetric(8, 5));
+        .fill(p.chrome)
+        .stroke(Stroke::NONE)
+        .inner_margin(egui::Margin {
+            left: 10,
+            right: 10,
+            top: 7,
+            bottom: 7,
+        });
     if show_toolbar && !f.settings.general.toolbar_collapsed {
         if autohide {
             // Overlay: revealing the toolbar must not move the picture.
@@ -282,20 +519,32 @@ pub fn draw(root: &mut Ui, f: &mut Frame) {
                     toolbar_frame.show(ui, |ui| toolbar(ui, f));
                 });
         } else {
-            egui::Panel::top("toolbar")
+            let r = egui::Panel::top("toolbar")
                 .frame(toolbar_frame)
                 .show(root, |ui| toolbar(ui, f));
+            // Hairline separating the chrome from the picture.
+            let y = r.response.rect.bottom();
+            root.painter().hline(
+                r.response.rect.x_range(),
+                y - 0.5,
+                Stroke::new(1.0, p.border),
+            );
         }
     }
     if f.settings.general.show_status_bar && !f.fullscreen {
-        egui::Panel::bottom("status")
-            .exact_size(24.0)
+        let r = egui::Panel::bottom("status")
+            .exact_size(26.0)
             .frame(
                 egui::Frame::new()
-                    .fill(ctx.global_style().visuals.panel_fill)
-                    .inner_margin(egui::Margin::symmetric(10, 3)),
+                    .fill(p.chrome)
+                    .inner_margin(egui::Margin::symmetric(12, 4)),
             )
             .show(root, |ui| status_bar(ui, f));
+        root.painter().hline(
+            r.response.rect.x_range(),
+            r.response.rect.top() + 0.5,
+            Stroke::new(1.0, p.border),
+        );
     }
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE)
@@ -315,10 +564,11 @@ pub fn draw(root: &mut Ui, f: &mut Frame) {
 
 fn collapsed_handle(ctx: &egui::Context, f: &mut Frame) {
     egui::Area::new(egui::Id::unique("collapsed-toolbar"))
-        .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 2.0))
+        .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 6.0))
         .show(ctx, |ui| {
             egui::Frame::popup(&ctx.global_style())
-                .inner_margin(egui::Margin::symmetric(8, 2))
+                .corner_radius(CornerRadius::same(16))
+                .inner_margin(egui::Margin::symmetric(10, 3))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         dot(ui, video_color(&f.ui.video));
@@ -338,99 +588,204 @@ fn collapsed_handle(ctx: &egui::Context, f: &mut Frame) {
 // ----- toolbar ------------------------------------------------------------------
 
 fn toolbar(ui: &mut Ui, f: &mut Frame) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
+    ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
         video_menu(ui, f);
         hid_menu(ui, f);
-        ui.separator();
-        keys_menu(ui, f);
-        if icons::button(ui, Icon::Clipboard, f.ui.paste_open, None)
-            .on_hover_text("Type text into the target through the keyboard (Ctrl/Cmd+Shift+V types the clipboard)")
-            .clicked()
-        {
-            f.ui.paste_open = !f.ui.paste_open;
-        }
-        if icons::button(ui, Icon::Keyboard, f.ui.osk_open, None).on_hover_text("On-screen keyboard (Ctrl/Cmd+Shift+K)").clicked() {
-            f.ui.osk_open = !f.ui.osk_open;
-        }
-        let abs = f.settings.mouse.mode == MouseMode::Absolute;
-        let label = if abs { "Absolute" } else { "Relative" };
-        icons::paint(ui.painter(), egui::Rect::from_center_size(ui.cursor().min + Vec2::new(8.0, 11.0), Vec2::splat(13.0)), Icon::Mouse, ui.visuals().text_color());
-        ui.add_space(16.0);
-        if ui
-            .button(label)
-            .on_hover_text("Absolute: the target cursor follows yours exactly (desktop OSes).\nRelative: pointer lock, for BIOS/UEFI, games and installers.\nClick to switch.")
-            .clicked()
-        {
-            f.actions.push(Action::SetMouseMode(if abs { MouseMode::Relative } else { MouseMode::Absolute }));
-        }
-        ui.separator();
-        if icons::button(ui, Icon::Camera, false, None).on_hover_text("Screenshot (Ctrl/Cmd+Shift+S)").clicked() {
-            f.actions.push(Action::Screenshot);
-        }
-        let recording = f.ui.video.recording.is_some();
-        let rec_color = if recording { Some(ERR) } else { None };
-        if icons::button(ui, Icon::Record, recording, rec_color)
-            .on_hover_text(if recording { "Stop recording (Ctrl/Cmd+Shift+R)" } else { "Record video to a local MJPEG AVI file (Ctrl/Cmd+Shift+R)" })
-            .clicked()
-        {
-            f.actions.push(Action::ToggleRecording);
-        }
-        if let Some(r) = &f.ui.video.recording {
-            ui.label(RichText::new(format!("{:02}:{:02}", r.seconds as u64 / 60, r.seconds as u64 % 60)).color(ERR).small());
-        }
-        view_menu(ui, f);
-        #[cfg(feature = "audio")]
-        audio_menu(ui, f);
-        if icons::button(ui, Icon::Gear, f.ui.settings_open, None).on_hover_text("Settings (Ctrl/Cmd+,)").clicked() {
-            f.ui.settings_open = !f.ui.settings_open;
+        if f.demo {
+            ui.add_space(2.0);
+            let r = ui.label(
+                RichText::new("DEMO")
+                    .size(10.5)
+                    .family(semibold())
+                    .color(WARN),
+            );
+            r.on_hover_text("Started with --demo: the capture card and controller are simulated.");
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if icons::button(ui, Icon::ChevronUp, false, None).on_hover_text("Collapse the toolbar").clicked() {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            if icons::button(ui, Icon::ChevronUp, false, None)
+                .on_hover_text("Hide the toolbar")
+                .clicked()
+            {
                 f.settings.general.toolbar_collapsed = true;
                 f.actions.push(Action::SettingsChanged);
             }
-            let fs_icon = if f.fullscreen { Icon::ExitFullscreen } else { Icon::Fullscreen };
-            if icons::button(ui, fs_icon, f.fullscreen, None).on_hover_text("Fullscreen (F11)").clicked() {
+            let fs_icon = if f.fullscreen {
+                Icon::ExitFullscreen
+            } else {
+                Icon::Fullscreen
+            };
+            if icons::button(ui, fs_icon, f.fullscreen, None)
+                .on_hover_text("Fullscreen (F11)")
+                .clicked()
+            {
                 f.actions.push(Action::ToggleFullscreen);
             }
-            capture_pill(ui, f);
-            if f.demo {
-                ui.label(RichText::new("DEMO · simulated devices").small().color(WARN))
-                    .on_hover_text("Started with --demo: no real hardware is used.");
+            if icons::button(ui, Icon::Gear, f.ui.settings_open, None)
+                .on_hover_text("Settings (Ctrl/Cmd+,)")
+                .clicked()
+            {
+                f.ui.settings_open = !f.ui.settings_open;
+            }
+            #[cfg(feature = "audio")]
+            audio_menu(ui, f);
+            view_menu(ui, f);
+            toolbar_divider(ui);
+            let recording = f.ui.video.recording.is_some();
+            if let Some(r) = &f.ui.video.recording {
+                ui.label(
+                    RichText::new(format!(
+                        "{:02}:{:02}",
+                        r.seconds as u64 / 60,
+                        r.seconds as u64 % 60
+                    ))
+                    .color(ERR)
+                    .family(semibold()),
+                );
+            }
+            if icons::button(
+                ui,
+                Icon::Record,
+                recording,
+                Some(if recording { ERR } else { pal(ui).muted }),
+            )
+            .on_hover_text(if recording {
+                "Stop recording (Ctrl/Cmd+Shift+R)"
+            } else {
+                "Record to a local video file (Ctrl/Cmd+Shift+R)"
+            })
+            .clicked()
+            {
+                f.actions.push(Action::ToggleRecording);
+            }
+            if icons::button(ui, Icon::Camera, false, None)
+                .on_hover_text("Screenshot (Ctrl/Cmd+Shift+S)")
+                .clicked()
+            {
+                f.actions.push(Action::Screenshot);
+            }
+            toolbar_divider(ui);
+            mouse_mode_toggle(ui, f);
+            toolbar_divider(ui);
+            if icons::button(ui, Icon::Keyboard, f.ui.osk_open, None)
+                .on_hover_text("On-screen keyboard (Ctrl/Cmd+Shift+K)")
+                .clicked()
+            {
+                f.ui.osk_open = !f.ui.osk_open;
+            }
+            if icons::button(ui, Icon::Clipboard, f.ui.paste_open, None)
+                .on_hover_text("Type text into the target (Ctrl/Cmd+Shift+V types the clipboard)")
+                .clicked()
+            {
+                f.ui.paste_open = !f.ui.paste_open;
+            }
+            keys_menu(ui, f);
+            // Pinned macros, then the capture state, fill the middle.
+            for (i, m) in f
+                .settings
+                .macros
+                .clone()
+                .iter()
+                .enumerate()
+                .rev()
+                .filter(|(_, m)| m.pinned)
+            {
+                let b = egui::Button::new(RichText::new(&m.name).size(12.0))
+                    .corner_radius(CornerRadius::same(13))
+                    .min_size(Vec2::new(0.0, 26.0));
+                if ui.add(b).on_hover_text(&m.script).clicked() {
+                    if m.confirm {
+                        f.ui.confirm = Some((
+                            format!("Run '{}'?", m.name),
+                            m.script.clone(),
+                            Action::RunMacro(i),
+                        ));
+                    } else {
+                        f.actions.push(Action::RunMacro(i));
+                    }
+                }
             }
         });
     });
 }
 
-fn capture_pill(ui: &mut Ui, f: &mut Frame) {
-    let (text, color) = if f.capture_active {
-        (
-            format!("Controlling · {} releases", release_label(f.settings)),
-            OK,
-        )
-    } else if f.ui.hid.is_connected() && f.has_video {
-        ("Click the video to control".to_string(), IDLE)
-    } else {
-        (String::new(), IDLE)
-    };
-    if !text.is_empty() {
-        let r = ui.label(RichText::new(text).small().color(color));
-        if f.capture_active {
-            let mut tip = format!(
-                "Keyboard and mouse go to the target.\nPointer: {}.",
-                match f.capture_grab {
-                    Grab::Locked => "locked",
-                    Grab::Confined => "confined to the window",
-                    Grab::None => "not confined (the platform refused)",
-                }
-            );
-            if let Some(g) = f.keyboard_grab {
-                tip.push_str(&format!("\nSystem shortcuts captured ({g})."));
-            }
-            r.on_hover_text(tip);
+fn toolbar_divider(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(11.0, 18.0), egui::Sense::hover());
+    ui.painter().vline(
+        rect.center().x,
+        rect.y_range(),
+        Stroke::new(1.0, pal(ui).border),
+    );
+}
+
+/// Segmented Absolute / Relative control.
+fn mouse_mode_toggle(ui: &mut Ui, f: &mut Frame) {
+    let p = pal(ui);
+    let abs = f.settings.mouse.mode == MouseMode::Absolute;
+    let font = egui::FontId::new(12.0, semibold());
+    let labels = ["Absolute", "Relative"];
+    let galleys: Vec<_> = labels
+        .iter()
+        .map(|l| {
+            ui.painter()
+                .layout_no_wrap(l.to_string(), font.clone(), p.muted)
+        })
+        .collect();
+    let seg_w: Vec<f32> = galleys.iter().map(|g| g.size().x + 18.0).collect();
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(seg_w[0] + seg_w[1] + 4.0, 26.0),
+        egui::Sense::hover(),
+    );
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(13),
+        p.raised,
+        Stroke::new(1.0, p.border),
+        egui::StrokeKind::Inside,
+    );
+    let mut x = rect.left() + 2.0;
+    for (i, g) in galleys.into_iter().enumerate() {
+        let seg =
+            egui::Rect::from_min_size(egui::pos2(x, rect.top() + 2.0), Vec2::new(seg_w[i], 22.0));
+        let resp = ui.interact(
+            seg,
+            ui.scope_id().with(("mousemode", i)),
+            egui::Sense::click(),
+        );
+        let selected = (i == 0) == abs;
+        if selected {
+            ui.painter()
+                .rect_filled(seg, CornerRadius::same(11), ACCENT);
+        } else if resp.hovered() {
+            ui.painter()
+                .rect_filled(seg, CornerRadius::same(11), p.hover);
         }
+        let color = if selected { Color32::WHITE } else { p.muted };
+        ui.painter()
+            .galley_with_override_text_color(seg.center() - g.size() / 2.0, g, color);
+        let tip = if i == 0 {
+            "Absolute: the target pointer follows yours exactly. Best for desktop operating systems."
+        } else {
+            "Relative: pointer lock with raw motion. Needed for BIOS/UEFI setup, installers and games."
+        };
+        if resp.on_hover_text(tip).clicked() && !selected {
+            f.actions.push(Action::SetMouseMode(if i == 0 {
+                MouseMode::Absolute
+            } else {
+                MouseMode::Relative
+            }));
+        }
+        x += seg_w[i];
     }
+    // Laid out right-to-left: allocating last puts the icon on the left.
+    let (icon_rect, _) = ui.allocate_exact_size(Vec2::new(18.0, 26.0), egui::Sense::hover());
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(icon_rect.center(), Vec2::splat(13.0)),
+        Icon::Mouse,
+        p.muted,
+    );
 }
 
 fn video_menu(ui: &mut Ui, f: &mut Frame) {
@@ -448,78 +803,76 @@ fn video_menu(ui: &mut Ui, f: &mut Frame) {
                 }
             )
         }
-        (VideoState::Opening(_), _, _) => "Opening…".into(),
-        (VideoState::Error(_), _, _) => "Video error".into(),
-        (VideoState::PermissionNeeded(_), _, _) => "Needs permission".into(),
-        (VideoState::Stopped, _, _) => "Video off".into(),
-        _ => "No capture card".into(),
+        (VideoState::Opening(_), _, _) => "opening…".into(),
+        (VideoState::Error(_), _, _) => "error".into(),
+        (VideoState::PermissionNeeded(_), _, _) => "needs permission".into(),
+        (VideoState::Stopped, _, _) => "off".into(),
+        _ => "not connected".into(),
     };
     let color = video_color(v);
-    ui.horizontal(|ui| {
-        dot(ui, color);
-        ui.menu_button(title, |ui| {
-            ui.set_min_width(300.0);
-            ui.label(RichText::new("Capture device").strong());
-            let devices = f.ui.video.devices.clone();
-            if devices.is_empty() {
-                ui.label(RichText::new("No video capture devices found.").weak());
-            }
-            for d in devices {
-                let selected = f.ui.video.device.as_ref().is_some_and(|c| c.id == d.id);
-                let mut label = d.name.clone();
-                if let (Some(vid), Some(pid)) = (d.vid, d.pid) {
-                    label.push_str(&format!("  [{vid:04x}:{pid:04x}]"));
-                    if let Some(k) = kvm_core::identity::known_capture_card(vid, pid) {
-                        label.push_str(&format!(" · {k}"));
-                    }
-                }
-                if ui.radio(selected, label).clicked() {
-                    f.actions.push(Action::SelectVideo(d));
-                    ui.close();
+    let tip = v.device.as_ref().map(|d| d.name.clone());
+    chip_menu(ui, color, "Video", &title, tip, |ui| {
+        menu_header(ui, "Capture device");
+        let devices = f.ui.video.devices.clone();
+        if devices.is_empty() {
+            ui.label(RichText::new("No video capture devices found.").weak());
+        }
+        for d in devices {
+            let selected = f.ui.video.device.as_ref().is_some_and(|c| c.id == d.id);
+            let mut label = d.name.clone();
+            if let (Some(vid), Some(pid)) = (d.vid, d.pid) {
+                label.push_str(&format!("  [{vid:04x}:{pid:04x}]"));
+                if let Some(k) = kvm_core::identity::known_capture_card(vid, pid) {
+                    label.push_str(&format!(" · {k}"));
                 }
             }
-            ui.separator();
-            ui.menu_button("Resolution & frame rate", |ui| {
-                let auto = f.settings.video.width.is_none();
-                if ui
-                    .radio(auto, "Automatic (best ≤ 1080p, ≥ 30 fps)")
-                    .clicked()
-                {
-                    f.actions.push(Action::SelectMode(None));
-                    ui.close();
-                }
-                let mut modes = f.ui.video.modes.clone();
-                modes.sort_by_key(|m| std::cmp::Reverse((m.width * m.height, m.fps)));
-                egui::ScrollArea::vertical()
-                    .max_height(320.0)
-                    .show(ui, |ui| {
-                        for m in modes {
-                            let sel = !auto
-                                && f.ui.video.mode.is_some_and(|c| {
-                                    c.width == m.width && c.height == m.height && c.fps == m.fps
-                                });
-                            if ui.radio(sel, m.to_string()).clicked() {
-                                f.actions.push(Action::SelectMode(Some(m)));
-                                ui.close();
-                            }
+            if ui.radio(selected, label).clicked() {
+                f.actions.push(Action::SelectVideo(d));
+                ui.close();
+            }
+        }
+        ui.separator();
+        menu_header(ui, "Mode");
+        ui.menu_button("Resolution & frame rate", |ui| {
+            let auto = f.settings.video.width.is_none();
+            if ui
+                .radio(auto, "Automatic (best ≤ 1080p, ≥ 30 fps)")
+                .clicked()
+            {
+                f.actions.push(Action::SelectMode(None));
+                ui.close();
+            }
+            let mut modes = f.ui.video.modes.clone();
+            modes.sort_by_key(|m| std::cmp::Reverse((m.width * m.height, m.fps)));
+            egui::ScrollArea::vertical()
+                .max_height(320.0)
+                .show(ui, |ui| {
+                    for m in modes {
+                        let sel = !auto
+                            && f.ui.video.mode.is_some_and(|c| {
+                                c.width == m.width && c.height == m.height && c.fps == m.fps
+                            });
+                        if ui.radio(sel, m.to_string()).clicked() {
+                            f.actions.push(Action::SelectMode(Some(m)));
+                            ui.close();
                         }
-                    });
-            });
-            ui.horizontal(|ui| {
-                if ui.button("Rescan").clicked() {
-                    f.actions.push(Action::RescanVideo);
-                    ui.close();
-                }
-                if matches!(f.ui.video.state, VideoState::Stopped) {
-                    if ui.button("Start video").clicked() {
-                        f.actions.push(Action::RestartVideo);
-                        ui.close();
                     }
-                } else if ui.button("Stop video").clicked() {
-                    f.actions.push(Action::StopVideo);
+                });
+        });
+        ui.horizontal(|ui| {
+            if ui.button("Rescan").clicked() {
+                f.actions.push(Action::RescanVideo);
+                ui.close();
+            }
+            if matches!(f.ui.video.state, VideoState::Stopped) {
+                if ui.button("Start video").clicked() {
+                    f.actions.push(Action::RestartVideo);
                     ui.close();
                 }
-            });
+            } else if ui.button("Stop video").clicked() {
+                f.actions.push(Action::StopVideo);
+                ui.close();
+            }
         });
     });
 }
@@ -534,111 +887,108 @@ fn hid_menu(ui: &mut Ui, f: &mut Frame) {
                 .and_then(|p| p.usb.as_ref().and_then(|u| known_uart_bridge(u.vid, u.pid)))
                 .unwrap_or("CH9329");
             if h.simulated {
-                "Simulated CH9329".to_string()
+                "simulated".to_string()
             } else {
-                format!("{name} · {}", h.baud)
+                format!("{name} · {} baud", h.baud)
             }
         }
-        LinkState::Connecting(_) => "Connecting…".into(),
-        LinkState::NotResponding => "Controller silent".into(),
-        LinkState::Disconnected => "HID off".into(),
-        LinkState::Searching => "No HID controller".into(),
+        LinkState::Connecting(_) => "connecting…".into(),
+        LinkState::NotResponding => "not responding".into(),
+        LinkState::Disconnected => "off".into(),
+        LinkState::Searching => "not connected".into(),
     };
     let color = hid_color(h);
-    ui.horizontal(|ui| {
-        dot(ui, color);
-        let r = ui.menu_button(title, |ui| {
-            ui.set_min_width(320.0);
-            ui.label(RichText::new("Keyboard/mouse controller (CH9329)").strong());
-            ui.label(RichText::new(f.ui.hid.summary()).weak());
-            if let Some(e) = &f.ui.hid.last_error {
-                if !f.ui.hid.is_connected() {
-                    ui.label(RichText::new(e).color(WARN).small());
-                }
+    let tip = f.ui.hid.chip.map(|c| {
+        format!(
+            "Target USB: {}\nNum Lock {} · Caps Lock {} · Scroll Lock {}",
+            if c.target_connected {
+                "connected"
+            } else {
+                "not connected"
+            },
+            on_off(c.num_lock),
+            on_off(c.caps_lock),
+            on_off(c.scroll_lock)
+        )
+    });
+    chip_menu(ui, color, "Keyboard & mouse", &title, tip, |ui| {
+        menu_header(ui, "Controller (CH9329)");
+        ui.label(RichText::new(f.ui.hid.summary()).weak());
+        if let Some(e) = &f.ui.hid.last_error {
+            if !f.ui.hid.is_connected() {
+                ui.label(RichText::new(e).color(WARN).small());
             }
-            if !f.ui.hid.ignored_ports.is_empty() {
-                ui.label(
-                    RichText::new(format!(
-                        "No answer from {}; not probed automatically any more. Rescan to retry.",
-                        f.ui.hid.ignored_ports.join(", ")
-                    ))
-                    .weak()
-                    .small(),
-                );
-            }
-            ui.separator();
-            let ports = f.ui.hid.ports.clone();
-            if ports.is_empty() {
-                ui.label(RichText::new("No serial ports found.").weak());
-            }
-            for p in ports {
-                let selected = f.ui.hid.port.as_ref().is_some_and(|c| c.path == p.path);
-                let mut label = if p.path == kvm_hid::discovery::MOCK_PATH {
-                    "Simulated CH9329 (demo)".to_string()
-                } else {
-                    p.display_name()
-                };
-                if let Some(u) = &p.usb {
-                    label.push_str(&format!("  [{:04x}:{:04x}]", u.vid, u.pid));
-                }
-                if ui.radio(selected, label).clicked() {
-                    f.actions
-                        .push(Action::SelectSerial(SerialDeviceRef::from(&p)));
-                    ui.close();
-                }
-            }
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.label("Baud");
-                let before = f.settings.hid.baud;
-                egui::ComboBox::from_id_salt("baud")
-                    .selected_text(f.settings.hid.baud.to_string())
-                    .show_ui(ui, |ui| {
-                        for b in kvm_core::ch9329::COMMON_BAUDS {
-                            ui.selectable_value(&mut f.settings.hid.baud, b, b.to_string());
-                        }
-                    });
-                if ui
-                    .checkbox(&mut f.settings.hid.auto_baud, "Auto-detect")
-                    .changed()
-                    || before != f.settings.hid.baud
-                {
-                    f.actions.push(Action::SettingsChanged);
-                    f.actions.push(Action::RescanSerial);
-                }
-            });
-            ui.horizontal(|ui| {
-                if ui.button("Rescan").clicked() {
-                    f.actions.push(Action::RescanSerial);
-                    ui.close();
-                }
-                if f.ui.hid.is_connected() && ui.button("Disconnect").clicked() {
-                    f.actions.push(Action::DisconnectSerial);
-                    ui.close();
-                }
-                if ui
-                    .button("Release all keys")
-                    .on_hover_text("Send 'nothing pressed' reports to the target")
-                    .clicked()
-                {
-                    f.actions.push(Action::ReleaseAll);
-                    ui.close();
-                }
-            });
-        });
-        if let Some(c) = f.ui.hid.chip {
-            r.response.on_hover_text(format!(
-                "Target USB: {}\nNum Lock {} · Caps Lock {} · Scroll Lock {}",
-                if c.target_connected {
-                    "connected"
-                } else {
-                    "not connected"
-                },
-                on_off(c.num_lock),
-                on_off(c.caps_lock),
-                on_off(c.scroll_lock)
-            ));
         }
+        if !f.ui.hid.ignored_ports.is_empty() {
+            ui.label(
+                RichText::new(format!(
+                    "No answer from {}; not probed automatically any more. Rescan to retry.",
+                    f.ui.hid.ignored_ports.join(", ")
+                ))
+                .weak()
+                .small(),
+            );
+        }
+        ui.separator();
+        menu_header(ui, "Serial port");
+        let ports = f.ui.hid.ports.clone();
+        if ports.is_empty() {
+            ui.label(RichText::new("No serial ports found.").weak());
+        }
+        for p in ports {
+            let selected = f.ui.hid.port.as_ref().is_some_and(|c| c.path == p.path);
+            let mut label = if p.path == kvm_hid::discovery::MOCK_PATH {
+                "Simulated CH9329 (demo)".to_string()
+            } else {
+                p.display_name()
+            };
+            if let Some(u) = &p.usb {
+                label.push_str(&format!("  [{:04x}:{:04x}]", u.vid, u.pid));
+            }
+            if ui.radio(selected, label).clicked() {
+                f.actions
+                    .push(Action::SelectSerial(SerialDeviceRef::from(&p)));
+                ui.close();
+            }
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label("Baud");
+            let before = f.settings.hid.baud;
+            egui::ComboBox::from_id_salt("baud")
+                .selected_text(f.settings.hid.baud.to_string())
+                .show_ui(ui, |ui| {
+                    for b in kvm_core::ch9329::COMMON_BAUDS {
+                        ui.selectable_value(&mut f.settings.hid.baud, b, b.to_string());
+                    }
+                });
+            if ui
+                .checkbox(&mut f.settings.hid.auto_baud, "Auto-detect")
+                .changed()
+                || before != f.settings.hid.baud
+            {
+                f.actions.push(Action::SettingsChanged);
+                f.actions.push(Action::RescanSerial);
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui.button("Rescan").clicked() {
+                f.actions.push(Action::RescanSerial);
+                ui.close();
+            }
+            if f.ui.hid.is_connected() && ui.button("Disconnect").clicked() {
+                f.actions.push(Action::DisconnectSerial);
+                ui.close();
+            }
+            if ui
+                .button("Release all keys")
+                .on_hover_text("Send 'nothing pressed' reports to the target")
+                .clicked()
+            {
+                f.actions.push(Action::ReleaseAll);
+                ui.close();
+            }
+        });
     });
 }
 
@@ -651,92 +1001,77 @@ fn on_off(b: bool) -> &'static str {
 }
 
 fn keys_menu(ui: &mut Ui, f: &mut Frame) {
-    ui.menu_button("Keys", |ui| {
-        ui.set_min_width(240.0);
-        for (group, actions) in macros::builtin_actions() {
-            ui.menu_button(group, |ui| {
-                for (label, chord) in actions {
-                    if ui.button(*label).clicked() {
-                        f.actions.push(Action::Chord(chord.to_string()));
+    icons::menu(
+        ui,
+        Icon::Command,
+        "Send keys: Ctrl+Alt+Del, system and BIOS shortcuts, media, power, macros",
+        |ui| {
+            ui.set_min_width(240.0);
+            menu_header(ui, "Send to target");
+            for (group, actions) in macros::builtin_actions() {
+                ui.menu_button(group, |ui| {
+                    for (label, chord) in actions {
+                        if ui.button(*label).clicked() {
+                            f.actions.push(Action::Chord(chord.to_string()));
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            ui.menu_button("Media", |ui| {
+                for m in MediaKey::ALL {
+                    if ui.button(m.label()).clicked() {
+                        f.actions.push(Action::Media(m));
                         ui.close();
                     }
                 }
             });
-        }
-        ui.menu_button("Media", |ui| {
-            for m in MediaKey::ALL {
-                if ui.button(m.label()).clicked() {
-                    f.actions.push(Action::Media(m));
-                    ui.close();
-                }
-            }
-        });
-        ui.menu_button("Power", |ui| {
-            for (k, label) in [
-                (AcpiKey::Power, "Power button"),
-                (AcpiKey::Sleep, "Sleep"),
-                (AcpiKey::Wake, "Wake up"),
-            ] {
-                if ui.button(label).clicked() {
-                    f.ui.confirm = Some((
-                        format!("Send {label}?"),
-                        "This sends the ACPI key to the target computer.".into(),
-                        Action::Acpi(k),
-                    ));
-                    ui.close();
-                }
-            }
-        });
-        if !f.settings.macros.is_empty() {
-            ui.separator();
-            ui.label(RichText::new("Macros").weak().small());
-            for (i, m) in f.settings.macros.clone().iter().enumerate() {
-                if ui.button(&m.name).clicked() {
-                    if m.confirm {
+            ui.menu_button("Power", |ui| {
+                for (k, label) in [
+                    (AcpiKey::Power, "Power button"),
+                    (AcpiKey::Sleep, "Sleep"),
+                    (AcpiKey::Wake, "Wake up"),
+                ] {
+                    if ui.button(label).clicked() {
                         f.ui.confirm = Some((
-                            format!("Run '{}'?", m.name),
-                            m.script.clone(),
-                            Action::RunMacro(i),
+                            format!("Send {label}?"),
+                            "This sends the ACPI key to the target computer.".into(),
+                            Action::Acpi(k),
                         ));
-                    } else {
-                        f.actions.push(Action::RunMacro(i));
+                        ui.close();
                     }
-                    ui.close();
+                }
+            });
+            if !f.settings.macros.is_empty() {
+                ui.separator();
+                ui.label(RichText::new("Macros").weak().small());
+                for (i, m) in f.settings.macros.clone().iter().enumerate() {
+                    if ui.button(&m.name).clicked() {
+                        if m.confirm {
+                            f.ui.confirm = Some((
+                                format!("Run '{}'?", m.name),
+                                m.script.clone(),
+                                Action::RunMacro(i),
+                            ));
+                        } else {
+                            f.actions.push(Action::RunMacro(i));
+                        }
+                        ui.close();
+                    }
                 }
             }
-        }
-        ui.separator();
-        if ui.button("Edit macros…").clicked() {
-            f.ui.settings_open = true;
-            f.ui.tab = Tab::Macros;
-            ui.close();
-        }
-        if ui.button("Release all keys").clicked() {
-            f.actions.push(Action::ReleaseAll);
-            ui.close();
-        }
-    });
-    // Pinned macros as direct buttons.
-    for (i, m) in f
-        .settings
-        .macros
-        .clone()
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| m.pinned)
-    {
-        if ui.button(&m.name).on_hover_text(&m.script).clicked() {
-            if m.confirm {
-                f.ui.confirm = Some((
-                    format!("Run '{}'?", m.name),
-                    m.script.clone(),
-                    Action::RunMacro(i),
-                ));
-            } else {
-                f.actions.push(Action::RunMacro(i));
+            ui.separator();
+            if ui.button("Edit macros…").clicked() {
+                f.ui.settings_open = true;
+                f.ui.tab = Tab::Macros;
+                ui.close();
             }
-        }
-    }
+            if ui.button("Release all keys").clicked() {
+                f.actions.push(Action::ReleaseAll);
+                ui.close();
+            }
+        },
+    );
 }
 
 fn view_menu(ui: &mut Ui, f: &mut Frame) {
@@ -928,69 +1263,123 @@ fn audio_menu(ui: &mut Ui, f: &mut Frame) {
 // ----- status bar -------------------------------------------------------------
 
 fn status_bar(ui: &mut Ui, f: &mut Frame) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 14.0;
-        let small = |t: String| RichText::new(t).small();
+    let p = pal(ui);
+    ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let item = |ui: &mut Ui, label: &str, value: String| {
+            ui.label(RichText::new(label).size(11.0).color(p.muted));
+            ui.label(RichText::new(value).size(11.0));
+            ui.add_space(10.0);
+        };
         let v = &f.ui.video;
         if let Some(m) = v.mode {
-            ui.label(small(format!(
-                "{}×{} {} · capture {:.0} fps · shown {:.0} fps{}",
-                m.width,
-                m.height,
-                m.format,
-                v.stats.capture_fps,
-                f.stats.display_fps,
-                if m.format == kvm_video::PixelFormat::Mjpeg {
-                    format!(" · decode {:.1} ms", v.stats.decode_ms)
-                } else {
-                    String::new()
-                }
-            )));
+            item(
+                ui,
+                "Video",
+                format!("{}×{} {}", m.width, m.height, m.format),
+            );
+            item(
+                ui,
+                "fps",
+                format!("{:.0} / {:.0}", v.stats.capture_fps, f.stats.display_fps),
+            );
+            if m.format == kvm_video::PixelFormat::Mjpeg {
+                item(ui, "decode", format!("{:.1} ms", v.stats.decode_ms));
+            }
         } else {
-            ui.label(small(video_state_text(&v.state)));
+            item(ui, "Video", video_state_text(&v.state));
         }
         let h = &f.ui.hid;
         if h.is_connected() {
-            let rtt = h.stats.avg_rtt.as_secs_f64() * 1000.0;
-            ui.label(small(format!(
-                "{} · {} baud · {:.1} ms/packet",
-                h.port.as_ref().map(|p| p.path.clone()).unwrap_or_default(),
-                h.baud,
-                rtt
-            )));
+            item(ui, "HID", format!("{} baud", h.baud));
+            item(
+                ui,
+                "round trip",
+                format!("{:.1} ms", h.stats.avg_rtt.as_secs_f64() * 1000.0),
+            );
         } else {
-            ui.label(small(h.summary()));
+            item(ui, "HID", h.summary());
         }
         if let Some(job) = &f.ui.hid.job {
             ui.add(
                 egui::ProgressBar::new(job.done as f32 / job.total.max(1) as f32)
                     .desired_width(90.0)
-                    .desired_height(8.0),
+                    .desired_height(6.0),
             );
-            ui.label(small(job.label.clone()));
+            ui.label(RichText::new(&job.label).size(11.0));
             if ui.small_button("Cancel").clicked() {
                 f.actions.push(Action::CancelJob);
             }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if let Some(c) = f.ui.hid.chip {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let ready = f.ui.hid.is_connected() && f.has_video;
+            if let Some(c) = f.ui.hid.chip.filter(|_| f.ui.hid.is_connected()) {
                 let led = |ui: &mut Ui, name: &str, on: bool| {
-                    ui.label(
-                        RichText::new(name)
-                            .small()
-                            .color(if on { OK } else { IDLE }),
+                    let g = ui.painter().layout_no_wrap(
+                        name.to_string(),
+                        egui::FontId::new(9.5, semibold()),
+                        if on { Color32::WHITE } else { p.muted },
                     );
+                    let (rect, _) = ui.allocate_exact_size(
+                        Vec2::new(g.size().x + 10.0, 16.0),
+                        egui::Sense::hover(),
+                    );
+                    if on {
+                        ui.painter().rect_filled(
+                            rect,
+                            CornerRadius::same(8),
+                            OK.linear_multiply(0.8),
+                        );
+                    } else {
+                        ui.painter().rect_stroke(
+                            rect,
+                            CornerRadius::same(8),
+                            Stroke::new(1.0, p.border),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                    ui.painter()
+                        .galley(rect.center() - g.size() / 2.0, g, Color32::WHITE);
                 };
                 led(ui, "SCROLL", c.scroll_lock);
                 led(ui, "CAPS", c.caps_lock);
                 led(ui, "NUM", c.num_lock);
+                ui.add_space(6.0);
+                let (t, col) = if c.target_connected {
+                    ("Target connected", p.muted)
+                } else {
+                    ("Target USB not connected", WARN)
+                };
+                ui.label(RichText::new(t).size(11.0).color(col));
+            }
+            if f.capture_active {
+                ui.add_space(12.0);
+                let mut tip = format!(
+                    "Keyboard and mouse go to the target.\nPointer: {}.",
+                    match f.capture_grab {
+                        Grab::Locked => "locked",
+                        Grab::Confined => "confined to the window",
+                        Grab::None => "not confined (the platform refused)",
+                    }
+                );
+                if let Some(g) = f.keyboard_grab {
+                    tip.push_str(&format!("\nSystem shortcuts captured ({g})."));
+                }
                 ui.label(
-                    small(if c.target_connected {
-                        "Target USB connected".into()
-                    } else {
-                        "Target USB not connected".into()
-                    })
-                    .color(if c.target_connected { IDLE } else { WARN }),
+                    RichText::new("Controlling")
+                        .size(11.0)
+                        .family(semibold())
+                        .color(OK),
+                )
+                .on_hover_text(tip);
+            } else if ready {
+                ui.add_space(12.0);
+                ui.label(
+                    RichText::new("Click the picture to take control")
+                        .size(11.0)
+                        .family(semibold())
+                        .color(ACCENT),
                 );
             }
         });
@@ -1037,33 +1426,96 @@ fn overlays(ui: &mut Ui, f: &mut Frame) {
         _ => (String::new(), String::new()),
     };
     if !title.is_empty() {
-        let w = (rect.width() - 40.0).clamp(200.0, 460.0);
+        let w = (rect.width() - 48.0).clamp(240.0, 440.0);
+        let p = pal(ui);
         egui::Area::new(egui::Id::unique("center-card"))
             .order(egui::Order::Background)
-            .fixed_pos(rect.center() - Vec2::new(w / 2.0, 60.0))
+            .pivot(Align2::CENTER_CENTER)
+            .fixed_pos(rect.center())
             .interactable(true)
             .show(ui.ctx(), |ui| {
-                egui::Frame::popup(&ui.ctx().global_style())
-                    .inner_margin(egui::Margin::same(16))
+                egui::Frame::new()
+                    .fill(ui.visuals().window_fill)
+                    .stroke(Stroke::new(1.0, p.border))
+                    .corner_radius(CornerRadius::same(16))
+                    .shadow(ui.visuals().window_shadow)
+                    .inner_margin(egui::Margin::symmetric(26, 24))
                     .show(ui, |ui| {
                         ui.set_width(w);
                         ui.vertical_centered(|ui| {
-                            ui.label(RichText::new(&title).size(17.0).strong());
+                            // Illustration: a monitor with the app accent.
+                            let (r, _) =
+                                ui.allocate_exact_size(Vec2::new(64.0, 52.0), egui::Sense::hover());
+                            ui.painter().rect_filled(
+                                r.shrink(2.0),
+                                CornerRadius::same(14),
+                                ACCENT.linear_multiply(0.14),
+                            );
+                            icons::paint(
+                                ui.painter(),
+                                egui::Rect::from_center_size(r.center(), Vec2::splat(26.0)),
+                                Icon::Monitor,
+                                ACCENT,
+                            );
+                            ui.add_space(10.0);
+                            ui.label(RichText::new(&title).size(18.0).family(semibold()));
                             if !detail.is_empty() {
                                 ui.add_space(4.0);
-                                ui.label(RichText::new(&detail).weak());
+                                ui.label(RichText::new(&detail).color(p.muted));
                             }
-                            ui.add_space(8.0);
-                            let h = &f.ui.hid;
-                            ui.horizontal(|ui| {
-                                ui.add_space((w - 260.0).max(0.0) / 2.0);
-                                dot(ui, hid_color(h));
-                                ui.label(
-                                    RichText::new(format!("Keyboard/mouse: {}", h.summary()))
-                                        .small(),
-                                );
-                            });
                         });
+                        ui.add_space(16.0);
+                        let row = |ui: &mut Ui, color: Color32, name: &str, state: String| {
+                            egui::Frame::new()
+                                .fill(ui.visuals().faint_bg_color)
+                                .corner_radius(CornerRadius::same(10))
+                                .inner_margin(egui::Margin::symmetric(12, 9))
+                                .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    ui.horizontal(|ui| {
+                                        dot(ui, color);
+                                        ui.label(RichText::new(name).family(semibold()));
+                                        ui.with_layout(
+                                            Layout::right_to_left(Align::Center),
+                                            |ui| {
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        RichText::new(state).color(p.muted),
+                                                    )
+                                                    .truncate(),
+                                                );
+                                            },
+                                        );
+                                    });
+                                });
+                        };
+                        let v = &f.ui.video;
+                        let vstate = match (&v.state, &v.device) {
+                            (
+                                VideoState::Streaming | VideoState::NoSignal | VideoState::Stalled,
+                                Some(d),
+                            ) => d.name.clone(),
+                            (VideoState::Opening(n), _) => format!("opening {n}…"),
+                            (VideoState::Error(_), _) => "error".into(),
+                            (VideoState::PermissionNeeded(_), _) => "needs permission".into(),
+                            (VideoState::Stopped, _) => "stopped".into(),
+                            _ => "waiting…".into(),
+                        };
+                        row(ui, video_color(v), "HDMI capture card", vstate);
+                        ui.add_space(6.0);
+                        let h = &f.ui.hid;
+                        let hstate = match &h.state {
+                            LinkState::Connected => h
+                                .port
+                                .as_ref()
+                                .map(|p| p.display_name())
+                                .unwrap_or_else(|| "connected".into()),
+                            LinkState::Connecting(_) => "connecting…".into(),
+                            LinkState::NotResponding => "not responding — is the target on?".into(),
+                            LinkState::Disconnected => "disconnected".into(),
+                            LinkState::Searching => "waiting…".into(),
+                        };
+                        row(ui, hid_color(h), "Keyboard & mouse cable", hstate);
                     });
             });
     }
@@ -1083,22 +1535,51 @@ fn overlays(ui: &mut Ui, f: &mut Frame) {
             Stroke::new(1.0, Color32::BLACK),
         ));
     }
-    // Hint after capturing.
-    if let Some(until) = f.ui.capture_hint_until {
-        if f.capture_active && Instant::now() < until {
-            let text = format!(
-                "Controlling the target — press {} to release",
-                release_label(f.settings)
-            );
-            let galley =
-                painter.layout_no_wrap(text, egui::FontId::proportional(14.0), Color32::WHITE);
-            let pos = egui::pos2(rect.center().x - galley.size().x / 2.0, rect.top() + 14.0);
-            let bg = egui::Rect::from_min_size(pos, galley.size()).expand2(Vec2::new(12.0, 6.0));
-            painter.rect_filled(bg, CornerRadius::same(12), Color32::from_black_alpha(190));
-            painter.galley(pos, galley, Color32::WHITE);
-            ui.ctx().request_repaint_after(Duration::from_millis(250));
+    // Capture indicator: a prominent hint right after taking control, then
+    // a compact pill that stays while controlling.
+    if f.capture_active {
+        let fresh = f.ui.capture_hint_until.is_some_and(|t| Instant::now() < t);
+        let (text, size, alpha) = if fresh {
+            (
+                format!(
+                    "Controlling the target  ·  {} to release",
+                    release_label(f.settings)
+                ),
+                13.5,
+                200,
+            )
         } else {
             f.ui.capture_hint_until = None;
+            (
+                format!(
+                    "Controlling  ·  {}",
+                    f.settings.keyboard.release_shortcut.label()
+                ),
+                11.5,
+                140,
+            )
+        };
+        let galley =
+            painter.layout_no_wrap(text, egui::FontId::new(size, semibold()), Color32::WHITE);
+        let h = galley.size().y + if fresh { 14.0 } else { 9.0 };
+        let wdt = galley.size().x + 34.0;
+        let bg = egui::Rect::from_center_size(
+            egui::pos2(rect.center().x, rect.top() + 12.0 + h / 2.0),
+            Vec2::new(wdt, h),
+        );
+        painter.rect_filled(
+            bg,
+            CornerRadius::same((h / 2.0) as u8),
+            Color32::from_black_alpha(alpha),
+        );
+        painter.circle_filled(egui::pos2(bg.left() + 13.0, bg.center().y), 3.5, OK);
+        painter.galley(
+            egui::pos2(bg.left() + 22.0, bg.center().y - galley.size().y / 2.0),
+            galley,
+            Color32::WHITE,
+        );
+        if fresh {
+            ui.ctx().request_repaint_after(Duration::from_millis(250));
         }
     }
     // Zoom indicator.
@@ -1120,48 +1601,153 @@ fn overlays(ui: &mut Ui, f: &mut Frame) {
 
 // ----- windows: settings ---------------------------------------------------------
 
+const TABS: [(Tab, &str); 9] = [
+    (Tab::General, "General"),
+    (Tab::Video, "Video"),
+    (Tab::Input, "Keyboard & mouse"),
+    (Tab::Controller, "Controller"),
+    (Tab::Audio, "Audio"),
+    (Tab::Macros, "Macros"),
+    (Tab::Profiles, "Profiles"),
+    (Tab::Diagnostics, "Diagnostics"),
+    (Tab::About, "About"),
+];
+
 fn settings_window(ctx: &egui::Context, f: &mut Frame) {
     if !f.ui.settings_open {
         return;
     }
     let mut open = true;
+    let size = Vec2::new(760.0, 540.0)
+        .min(ctx.content_rect().size() - Vec2::splat(40.0))
+        .max(Vec2::new(480.0, 320.0));
     egui::Window::new("Settings")
         .open(&mut open)
+        .title_bar(false)
         .pivot(Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
-        .collapsible(false)
-        .resizable(true)
-        .default_size([560.0, 460.0])
+        .resizable(false)
+        .fixed_size(size)
+        .frame(egui::Frame::window(&ctx.global_style()).inner_margin(egui::Margin::ZERO))
         .show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (t, label) in [
-                    (Tab::General, "General"),
-                    (Tab::Video, "Video"),
-                    (Tab::Input, "Keyboard & mouse"),
-                    (Tab::Controller, "Controller"),
-                    (Tab::Audio, "Audio"),
-                    (Tab::Macros, "Macros"),
-                    (Tab::Profiles, "Profiles"),
-                    (Tab::Diagnostics, "Diagnostics"),
-                    (Tab::About, "About"),
-                ] {
-                    ui.selectable_value(&mut f.ui.tab, t, label);
-                }
-            });
-            ui.separator();
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| match f.ui.tab {
-                    Tab::General => tab_general(ui, f),
-                    Tab::Video => tab_video(ui, f),
-                    Tab::Input => tab_input(ui, f),
-                    Tab::Controller => tab_controller(ui, f),
-                    Tab::Audio => tab_audio(ui, f),
-                    Tab::Macros => tab_macros(ui, f),
-                    Tab::Profiles => tab_profiles(ui, f),
-                    Tab::Diagnostics => tab_diagnostics(ui, f),
-                    Tab::About => tab_about(ui, f),
+            let p = pal(ui);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::ZERO;
+                // Sidebar.
+                egui::Frame::new()
+                    .fill(p.chrome)
+                    .corner_radius(CornerRadius {
+                        nw: 12,
+                        sw: 12,
+                        ne: 0,
+                        se: 0,
+                    })
+                    .inner_margin(egui::Margin::symmetric(10, 14))
+                    .show(ui, |ui| {
+                        ui.set_width(170.0);
+                        ui.set_height(size.y - 28.0);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.label(RichText::new("Settings").size(15.0).family(semibold()));
+                            ui.add_space(10.0);
+                            for (t, label) in TABS {
+                                let selected = f.ui.tab == t;
+                                let (rect, resp) = ui.allocate_exact_size(
+                                    Vec2::new(ui.available_width(), 28.0),
+                                    egui::Sense::click(),
+                                );
+                                if selected {
+                                    ui.painter().rect_filled(
+                                        rect,
+                                        CornerRadius::same(7),
+                                        ACCENT.linear_multiply(0.18),
+                                    );
+                                } else if resp.hovered() {
+                                    ui.painter()
+                                        .rect_filled(rect, CornerRadius::same(7), p.hover);
+                                }
+                                let color = if selected {
+                                    ui.visuals().strong_text_color()
+                                } else {
+                                    ui.visuals().text_color()
+                                };
+                                let font = egui::FontId::new(
+                                    13.0,
+                                    if selected {
+                                        semibold()
+                                    } else {
+                                        egui::FontFamily::Proportional
+                                    },
+                                );
+                                ui.painter().text(
+                                    rect.left_center() + Vec2::new(10.0, 0.0),
+                                    Align2::LEFT_CENTER,
+                                    label,
+                                    font,
+                                    color,
+                                );
+                                if resp.clicked() {
+                                    f.ui.tab = t;
+                                }
+                            }
+                        });
+                    });
+                ui.painter().vline(
+                    ui.cursor().left(),
+                    ui.min_rect().y_range(),
+                    Stroke::new(1.0, p.border),
+                );
+                // Content.
+                ui.vertical(|ui| {
+                    ui.set_width(size.x - 190.0);
+                    ui.add_space(14.0);
+                    ui.horizontal(|ui| {
+                        ui.add_space(22.0);
+                        let title = TABS
+                            .iter()
+                            .find(|(t, _)| *t == f.ui.tab)
+                            .map(|(_, l)| *l)
+                            .unwrap_or("");
+                        ui.label(RichText::new(title).size(18.0).family(semibold()));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add_space(12.0);
+                            if icons::button(ui, Icon::Close, false, None)
+                                .on_hover_text("Close")
+                                .clicked()
+                            {
+                                f.ui.settings_open = false;
+                            }
+                        });
+                    });
+                    ui.add_space(6.0);
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .max_height(size.y - 60.0)
+                        .show(ui, |ui| {
+                            egui::Frame::new()
+                                .inner_margin(egui::Margin {
+                                    left: 22,
+                                    right: 22,
+                                    top: 0,
+                                    bottom: 18,
+                                })
+                                .show(ui, |ui| {
+                                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 7.0);
+                                    match f.ui.tab {
+                                        Tab::General => tab_general(ui, f),
+                                        Tab::Video => tab_video(ui, f),
+                                        Tab::Input => tab_input(ui, f),
+                                        Tab::Controller => tab_controller(ui, f),
+                                        Tab::Audio => tab_audio(ui, f),
+                                        Tab::Macros => tab_macros(ui, f),
+                                        Tab::Profiles => tab_profiles(ui, f),
+                                        Tab::Diagnostics => tab_diagnostics(ui, f),
+                                        Tab::About => tab_about(ui, f),
+                                    }
+                                });
+                        });
                 });
+            });
         });
     if !open {
         f.ui.settings_open = false;
@@ -1169,12 +1755,18 @@ fn settings_window(ctx: &egui::Context, f: &mut Frame) {
 }
 
 fn section(ui: &mut Ui, title: &str) {
-    ui.add_space(6.0);
-    ui.label(RichText::new(title).strong());
+    ui.add_space(12.0);
+    ui.label(
+        RichText::new(title.to_uppercase())
+            .size(10.5)
+            .family(semibold())
+            .color(pal(ui).muted),
+    );
+    ui.add_space(1.0);
 }
 
 fn hint(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).weak().small());
+    ui.label(RichText::new(text).size(11.5).color(pal(ui).muted));
 }
 
 fn tab_general(ui: &mut Ui, f: &mut Frame) {
@@ -2382,21 +2974,62 @@ fn toasts(ctx: &egui::Context, f: &mut Frame) {
     if f.ui.toasts.is_empty() {
         return;
     }
+    let bottom = if f.settings.general.show_status_bar && !f.fullscreen {
+        -38.0
+    } else {
+        -14.0
+    };
     egui::Area::new(egui::Id::unique("toasts"))
-        .anchor(Align2::RIGHT_BOTTOM, Vec2::new(-12.0, -30.0))
+        .anchor(Align2::RIGHT_BOTTOM, Vec2::new(-14.0, bottom))
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
-            ui.set_max_width(380.0);
+            ui.set_max_width(360.0);
+            let p = pal(ui);
             let mut dismiss = None;
             for (i, (msg, _)) in f.ui.toasts.iter().enumerate() {
-                egui::Frame::popup(&ctx.global_style()).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.add(egui::Label::new(msg.as_str()).wrap());
-                        if icons::button(ui, Icon::Close, false, None).clicked() {
-                            dismiss = Some(i);
-                        }
+                let lower = msg.to_ascii_lowercase();
+                let accent = if lower.contains("cannot")
+                    || lower.contains("failed")
+                    || lower.contains("error")
+                    || lower.contains("lost")
+                {
+                    ERR
+                } else if lower.contains("demo") || lower.contains("not ") || lower.contains("no ")
+                {
+                    WARN
+                } else {
+                    ACCENT
+                };
+                let r = egui::Frame::new()
+                    .fill(ui.visuals().window_fill)
+                    .stroke(Stroke::new(1.0, p.border))
+                    .corner_radius(CornerRadius::same(10))
+                    .shadow(ui.visuals().popup_shadow)
+                    .inner_margin(egui::Margin {
+                        left: 16,
+                        right: 8,
+                        top: 10,
+                        bottom: 10,
+                    })
+                    .show(ui, |ui| {
+                        ui.set_width(340.0);
+                        ui.horizontal_top(|ui| {
+                            ui.allocate_ui(Vec2::new(300.0, 0.0), |ui| {
+                                ui.add(egui::Label::new(msg.as_str()).wrap());
+                            });
+                            ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
+                                if icons::button(ui, Icon::Close, false, Some(p.muted)).clicked() {
+                                    dismiss = Some(i);
+                                }
+                            });
+                        });
                     });
-                });
+                let bar = egui::Rect::from_min_max(
+                    r.response.rect.left_top() + Vec2::new(5.0, 9.0),
+                    r.response.rect.left_bottom() + Vec2::new(8.0, -9.0),
+                );
+                ui.painter().rect_filled(bar, CornerRadius::same(2), accent);
+                ui.add_space(6.0);
             }
             if let Some(i) = dismiss {
                 f.ui.toasts.remove(i);

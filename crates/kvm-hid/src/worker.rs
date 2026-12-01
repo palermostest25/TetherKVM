@@ -24,7 +24,7 @@ use parking_lot::Mutex;
 
 use crate::discovery::{self, MOCK_PATH};
 use crate::mock::MockHandle;
-use crate::transport::{SerialTransport, Transport};
+use crate::transport::Transport;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputEvent {
@@ -491,7 +491,7 @@ impl Worker {
                 return Ok(Box::new(m.transport(baud)));
             }
         }
-        Ok(Box::new(SerialTransport::open(&desc.path, baud)?))
+        crate::transport::open_serial(&desc.path, baud)
     }
 
     fn try_connect(&mut self, ports: &[SerialPortDesc], forced: Option<&SerialDeviceRef>) {

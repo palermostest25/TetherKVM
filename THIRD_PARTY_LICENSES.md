@@ -1,12 +1,13 @@
 # Third-party software
 
 DezKVM Desktop is licensed under the GNU GPL v3.0 or later. It is built with the
-following 397 open-source Rust crates (all platforms combined). The full
+following 398 open-source Rust crates (all platforms combined). The full
 licence texts are in THIRD_PARTY_LICENSES_FULL.txt next to the application.
 
 Design and protocol ideas: DezKVM-Go (Toby Chui, GPL-3.0) and LinkKVM (MIT).
-Fonts: Ubuntu Light (Ubuntu Font Licence 1.0) and Hack (MIT / Bitstream Vera)
-via egui's default font set.
+Fonts: Inter by The Inter Project Authors (SIL Open Font License 1.1,
+bundled in app/assets/fonts), and Ubuntu Light (Ubuntu Font Licence 1.0) and
+Hack (MIT / Bitstream Vera) via egui's default font set.
 
 ## (MIT OR Apache-2.0) AND IJG
 
@@ -130,4 +131,4 @@ foldhash 0.1.5, foldhash 0.2.0, nanorand 0.7.0, slotmap 1.1.1, zlib-rs 0.6.9
 
 ## Zlib OR Apache-2.0 OR MIT
 
-bytemuck 1.25.2, bytemuck_derive 1.12.1, dispatch2 0.3.1, objc2-app-kit 0.3.2, objc2-audio-toolbox 0.3.2, objc2-av-foundation 0.3.2, objc2-avf-audio 0.3.2, objc2-core-audio 0.3.2, objc2-core-audio-types 0.3.2, objc2-core-foundation 0.3.2, objc2-core-graphics 0.3.2, objc2-core-image 0.3.2, objc2-core-media 0.3.2, objc2-core-video 0.3.2, objc2-image-io 0.3.2, objc2-io-surface 0.3.2, objc2-media-toolbox 0.3.2, objc2-metal 0.3.2, objc2-quartz-core 0.3.2, objc2-ui-kit 0.3.2
+bytemuck 1.25.2, bytemuck_derive 1.12.1, dispatch2 0.3.1, objc2-app-kit 0.3.2, objc2-audio-toolbox 0.3.2, objc2-av-foundation 0.3.2, objc2-avf-audio 0.3.2, objc2-core-audio 0.3.2, objc2-core-audio-types 0.3.2, objc2-core-foundation 0.3.2, objc2-core-graphics 0.3.2, objc2-core-image 0.3.2, objc2-core-media 0.3.2, objc2-core-video 0.3.2, objc2-exception-helper 0.1.1, objc2-image-io 0.3.2, objc2-io-surface 0.3.2, objc2-media-toolbox 0.3.2, objc2-metal 0.3.2, objc2-quartz-core 0.3.2, objc2-ui-kit 0.3.2

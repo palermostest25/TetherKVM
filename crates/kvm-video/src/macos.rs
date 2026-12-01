@@ -19,8 +19,8 @@ use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::{define_class, msg_send, AnyThread, DefinedClass};
 use objc2_av_foundation::{
     AVAuthorizationStatus, AVCaptureConnection, AVCaptureDevice, AVCaptureDeviceFormat,
-    AVCaptureDeviceInput, AVCaptureOutput, AVCaptureSession, AVCaptureVideoDataOutput,
-    AVCaptureVideoDataOutputSampleBufferDelegate, AVMediaTypeVideo,
+    AVCaptureDeviceInput, AVCaptureOutput, AVCaptureSession, AVCaptureSessionPresetInputPriority,
+    AVCaptureVideoDataOutput, AVCaptureVideoDataOutputSampleBufferDelegate, AVMediaTypeVideo,
 };
 use objc2_core_media::{CMSampleBuffer, CMTime, CMVideoFormatDescriptionGetDimensions};
 use objc2_core_video::{
@@ -305,63 +305,42 @@ pub fn open(dev: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStream>, 
             })
             .cloned();
 
-        let input = unsafe { AVCaptureDeviceInput::deviceInputWithDevice_error(&device) }
-            .map_err(|e| ns_error(&e))?;
-        let session = unsafe { AVCaptureSession::new() };
-        let output = unsafe { AVCaptureVideoDataOutput::new() };
-        unsafe {
-            output.setAlwaysDiscardsLateVideoFrames(true);
-            let key: &NSString =
-                &*(kCVPixelBufferPixelFormatTypeKey as *const _ as *const NSString);
-            let value = NSNumber::new_u32(FOURCC_420V);
-            let value: &AnyObject = &value;
-            let settings = NSDictionary::<NSString, AnyObject>::from_slices(&[key], &[value]);
-            output.setVideoSettings(Some(&settings));
-        }
-        let sink = Arc::new(Sink {
-            slot: Mutex::new(None),
-            cv: Condvar::new(),
-            spare: Mutex::new(Vec::new()),
-        });
-        let delegate = Delegate::new(sink.clone());
-        let queue = dispatch2::DispatchQueue::new("org.dezkvm.capture", None);
-        unsafe {
-            output.setSampleBufferDelegate_queue(
-                Some(ProtocolObject::from_ref(&*delegate)),
-                Some(&queue),
-            );
-            session.beginConfiguration();
-            if !session.canAddInput(&input) {
-                session.commitConfiguration();
-                return Err(CaptureError::Busy);
+        // AVFoundation reports invalid configurations by raising
+        // Objective-C exceptions, which would abort the process. Catch them
+        // and retry with progressively less specific configurations: some
+        // UVC cards (e.g. MS2109) reject explicit frame-rate control.
+        let attempts: [(Option<&Retained<AVCaptureDeviceFormat>>, bool); 3] = [
+            (chosen.as_ref(), true),
+            (chosen.as_ref(), false),
+            (None, false),
+        ];
+        let mut last_err = CaptureError::Other("no configuration attempted".into());
+        let mut opened = None;
+        for (format, set_rate) in attempts {
+            if format.is_none() && chosen.is_none() && set_rate {
+                continue;
             }
-            session.addInput(&input);
-            if !session.canAddOutput(&output) {
-                session.commitConfiguration();
-                return Err(CaptureError::Other("cannot add video output".into()));
-            }
-            session.addOutput(&output);
-            if let Some(f) = &chosen {
-                if device.lockForConfiguration().is_ok() {
-                    device.setActiveFormat(f);
-                    // Setting a rate outside the supported ranges raises an
-                    // Objective-C exception, so validate first.
-                    let fps = mode.fps as f64;
-                    let supported = mode.fps > 0
-                        && f.videoSupportedFrameRateRanges().iter().any(|r| {
-                            r.minFrameRate() - 0.5 <= fps && fps <= r.maxFrameRate() + 0.5
-                        });
-                    if supported {
-                        let d = CMTime::new(1, mode.fps as i32);
-                        device.setActiveVideoMinFrameDuration(d);
-                        device.setActiveVideoMaxFrameDuration(d);
+            match try_configure(&device, format, if set_rate { mode.fps } else { 0 }) {
+                Ok(parts) => {
+                    opened = Some((parts, format.is_some()));
+                    break;
+                }
+                Err(e) => {
+                    log::warn!(
+                        "AVFoundation configuration (format: {}, rate: {set_rate}) failed: {e}",
+                        format.is_some()
+                    );
+                    last_err = e;
+                    if matches!(last_err, CaptureError::Busy | CaptureError::Permission(_)) {
+                        break;
                     }
-                    device.unlockForConfiguration();
                 }
             }
-            session.commitConfiguration();
-            session.startRunning();
         }
+        let Some(((session, output, delegate, queue, sink), used_format)) = opened else {
+            return Err(last_err);
+        };
+        let chosen = if used_format { chosen } else { None };
         let (w, h, fps) = chosen
             .as_ref()
             .map(|f| {
@@ -370,6 +349,7 @@ pub fn open(dev: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStream>, 
             })
             .unwrap_or((mode.width, mode.height, mode.fps));
         log::info!("AVFoundation streaming {} at {w}x{h}@{fps}", dev.name);
+        let _ = &session;
         Ok(Box::new(AvfStream {
             session,
             _output: output,
@@ -384,6 +364,106 @@ pub fn open(dev: &VideoDeviceRef, mode: Mode) -> Result<Box<dyn CaptureStream>, 
             },
         }) as Box<dyn CaptureStream>)
     })
+}
+
+type Parts = (
+    Retained<AVCaptureSession>,
+    Retained<AVCaptureVideoDataOutput>,
+    Retained<Delegate>,
+    dispatch2::DispatchRetained<dispatch2::DispatchQueue>,
+    Arc<Sink>,
+);
+
+fn exception_text(e: Option<Retained<objc2::exception::Exception>>) -> String {
+    e.map(|e| format!("{e:?}"))
+        .unwrap_or_else(|| "unknown exception".into())
+}
+
+/// Build and start a capture session. Objective-C exceptions are caught and
+/// returned as errors. The device format is configured *before* any session
+/// exists, so an exception there cannot leave a half-built session (and its
+/// device input) behind.
+fn try_configure(
+    device: &AVCaptureDevice,
+    format: Option<&Retained<AVCaptureDeviceFormat>>,
+    fps: u32,
+) -> Result<Parts, CaptureError> {
+    if let Some(f) = format {
+        if unsafe { device.lockForConfiguration() }.is_err() {
+            return Err(CaptureError::Busy);
+        }
+        let r = objc2::exception::catch(std::panic::AssertUnwindSafe(|| unsafe {
+            device.setActiveFormat(f);
+            // Only cap the rate (minimum frame duration); forcing an exact
+            // rate is rejected by more devices.
+            let want = fps as f64;
+            let supported = fps > 0
+                && f.videoSupportedFrameRateRanges()
+                    .iter()
+                    .any(|r| r.minFrameRate() - 0.5 <= want && want <= r.maxFrameRate() + 0.5);
+            if supported {
+                device.setActiveVideoMinFrameDuration(CMTime::new(1, fps as i32));
+            }
+        }));
+        let _ = objc2::exception::catch(std::panic::AssertUnwindSafe(|| unsafe {
+            device.unlockForConfiguration()
+        }));
+        if let Err(e) = r {
+            return Err(CaptureError::Other(format!(
+                "the capture device rejected the format ({})",
+                exception_text(e)
+            )));
+        }
+    }
+    let input = unsafe { AVCaptureDeviceInput::deviceInputWithDevice_error(device) }
+        .map_err(|e| ns_error(&e))?;
+    let keep_format = format.is_some();
+    let result = objc2::exception::catch(std::panic::AssertUnwindSafe(|| unsafe {
+        let session = AVCaptureSession::new();
+        let output = AVCaptureVideoDataOutput::new();
+        output.setAlwaysDiscardsLateVideoFrames(true);
+        let key: &NSString = &*(kCVPixelBufferPixelFormatTypeKey as *const _ as *const NSString);
+        let value = NSNumber::new_u32(FOURCC_420V);
+        let value: &AnyObject = &value;
+        let settings = NSDictionary::<NSString, AnyObject>::from_slices(&[key], &[value]);
+        output.setVideoSettings(Some(&settings));
+        let sink = Arc::new(Sink {
+            slot: Mutex::new(None),
+            cv: Condvar::new(),
+            spare: Mutex::new(Vec::new()),
+        });
+        let delegate = Delegate::new(sink.clone());
+        let queue = dispatch2::DispatchQueue::new("org.dezkvm.capture", None);
+        output.setSampleBufferDelegate_queue(
+            Some(ProtocolObject::from_ref(&*delegate)),
+            Some(&queue),
+        );
+        session.beginConfiguration();
+        if keep_format && session.canSetSessionPreset(AVCaptureSessionPresetInputPriority) {
+            // Keep the device format chosen above instead of a preset's.
+            session.setSessionPreset(AVCaptureSessionPresetInputPriority);
+        }
+        if !session.canAddInput(&input) {
+            session.commitConfiguration();
+            return Err(CaptureError::Busy);
+        }
+        session.addInput(&input);
+        if !session.canAddOutput(&output) {
+            session.commitConfiguration();
+            return Err(CaptureError::Other("cannot add video output".into()));
+        }
+        session.addOutput(&output);
+        session.commitConfiguration();
+        session.startRunning();
+        Ok((session, output, delegate, queue, sink))
+    }));
+    match result {
+        Ok(r) => r,
+        Err(e) => Err(CaptureError::Other(format!(
+            "the capture device rejected the configuration ({})",
+            exception_text(e)
+        ))),
+    }
 }
 
 impl CaptureStream for AvfStream {
