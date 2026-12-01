@@ -1,6 +1,35 @@
 [package]
 name = "kvm-video"
+description = "UVC capture backends, low-latency frame pipeline, decoding, screenshots and MJPEG recording"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+
 [dependencies]
+kvm-core.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+crossbeam-channel.workspace = true
+thiserror.workspace = true
+zune-jpeg = { version = "0.5.15", default-features = false, features = ["std", "x86", "neon"] }
+zune-core = "0.5"
+jpeg-encoder = { version = "0.7", features = ["simd"] }
+png = "0.18"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+v4l = { version = "0.14", default-features = false, features = ["v4l2"] }
+
+[target.'cfg(target_os = "windows")'.dependencies.nokhwa]
+version = "0.10.11"
+default-features = false
+features = ["input-msmf"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2-foundation = "0.3"
+objc2-av-foundation = { version = "0.3", features = ["objc2-core-media", "objc2-core-video", "dispatch2", "block2"] }
+objc2-core-media = "0.3"
+objc2-core-video = "0.3"
