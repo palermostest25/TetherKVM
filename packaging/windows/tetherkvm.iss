@@ -31,7 +31,7 @@ UninstallDisplayIcon={app}\tetherkvm.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-LicenseFile=..\..\..\LICENSE
+LicenseFile=..\..\LICENSE
 #if Arch == "arm64"
 ArchitecturesAllowed=arm64
 ArchitecturesInstallIn64BitMode=arm64

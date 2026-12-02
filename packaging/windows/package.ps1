@@ -15,7 +15,7 @@ if (-not $env:RUNNER_TEMP) { $stage = Join-Path ([System.IO.Path]::GetTempPath()
 Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item $Exe (Join-Path $stage "tetherkvm.exe")
-Copy-Item (Join-Path $root "..\LICENSE") (Join-Path $stage "LICENSE.txt")
+Copy-Item (Join-Path $root "LICENSE") (Join-Path $stage "LICENSE.txt")
 Copy-Item (Join-Path $root "THIRD_PARTY_LICENSES.md") $stage
 if (Test-Path (Join-Path $root "THIRD_PARTY_LICENSES_FULL.txt")) { Copy-Item (Join-Path $root "THIRD_PARTY_LICENSES_FULL.txt") $stage }
 @"
