@@ -6,7 +6,7 @@ Writes:
   THIRD_PARTY_LICENSES_FULL.txt  full licence/notice texts of every crate
                                  (shipped next to the executable in packages)
 
-Run from the desktop/ directory:  python3 scripts/gen-licenses.py
+Run from the repository root:  python3 scripts/gen-licenses.py
 """
 import json
 import subprocess
@@ -27,7 +27,7 @@ def main() -> int:
     workspace = set(meta["workspace_members"])
     # Only packages reachable from the application (all platforms).
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-    app_id = next(p["id"] for p in meta["packages"] if p["name"] == "dezkvm-desktop")
+    app_id = next(p["id"] for p in meta["packages"] if p["name"] == "tetherkvm")
     reachable, stack = set(), [app_id]
     while stack:
         pid = stack.pop()
@@ -50,7 +50,7 @@ def main() -> int:
     lines = [
         "# Third-party software",
         "",
-        "DezKVM Desktop is licensed under the GNU GPL v3.0 or later. It is built with the",
+        "TetherKVM is licensed under the GNU GPL v3.0 or later. It is built with the",
         f"following {len(pkgs)} open-source Rust crates (all platforms combined). The full",
         "licence texts are in THIRD_PARTY_LICENSES_FULL.txt next to the application.",
         "",
@@ -67,7 +67,7 @@ def main() -> int:
         lines.append("")
     (ROOT / "THIRD_PARTY_LICENSES.md").write_text("\n".join(lines), encoding="utf-8")
 
-    full = ["DezKVM Desktop - third-party licence texts", "=" * 44, ""]
+    full = ["TetherKVM - third-party licence texts", "=" * 44, ""]
     ofl = ROOT / "app" / "assets" / "fonts" / "OFL-Inter.txt"
     if ofl.is_file():
         full += ["-" * 78, "Inter font (app/assets/fonts)  (OFL-1.1)", "https://github.com/rsms/inter", "-" * 78]

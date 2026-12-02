@@ -229,7 +229,7 @@ struct Ivars {
 
 define_class!(
     #[unsafe(super(NSObject))]
-    #[name = "DezKVMCaptureDelegate"]
+    #[name = "TetherKVMCaptureDelegate"]
     #[ivars = Ivars]
     struct Delegate;
 
@@ -433,7 +433,8 @@ fn try_configure(
             spare: Mutex::new(Vec::new()),
         });
         let delegate = Delegate::new(sink.clone());
-        let queue = dispatch2::DispatchQueue::new("org.dezkvm.capture", None);
+        let queue =
+            dispatch2::DispatchQueue::new("io.github.palermostest25.tetherkvm.capture", None);
         output.setSampleBufferDelegate_queue(
             Some(ProtocolObject::from_ref(&*delegate)),
             Some(&queue),

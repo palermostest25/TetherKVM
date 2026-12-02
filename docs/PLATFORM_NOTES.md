@@ -40,7 +40,7 @@
 * CH340 cables work with the built-in driver on macOS 11+ (`/dev/cu.usbserial-*`);
   older WCH drivers create `/dev/cu.wchusbserial*` (also supported).
 * Builds are ad-hoc signed only, **not notarised**: right-click › Open on
-  first launch, or `xattr -dr com.apple.quarantine "/Applications/DezKVM Desktop.app"`.
+  first launch, or `xattr -dr com.apple.quarantine "/Applications/TetherKVM.app"`.
 * Video is delivered as NV12 by AVFoundation (it decodes MJPEG cards
   itself); the requested frame rate is applied when the format supports it.
 
@@ -48,7 +48,7 @@
 
 * **Serial permissions**: the `.deb` installs a udev rule giving the
   logged-in user access to WCH (CH340/CH341/CH343/CH9102) adapters. With
-  the AppImage, either copy `usr/share/doc/dezkvm-desktop/70-dezkvm-desktop.rules`
+  the AppImage, either copy `usr/share/doc/tetherkvm/70-tetherkvm.rules`
   to `/etc/udev/rules.d/` or join the `dialout` group (`uucp` on Arch).
   Permission errors are explained in the HID menu.
 * **Video permissions**: `/dev/video*` is normally accessible to the

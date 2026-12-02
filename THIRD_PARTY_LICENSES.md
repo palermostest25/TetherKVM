@@ -1,6 +1,6 @@
 # Third-party software
 
-DezKVM Desktop is licensed under the GNU GPL v3.0 or later. It is built with the
+TetherKVM is licensed under the GNU GPL v3.0 or later. It is built with the
 following 398 open-source Rust crates (all platforms combined). The full
 licence texts are in THIRD_PARTY_LICENSES_FULL.txt next to the application.
 

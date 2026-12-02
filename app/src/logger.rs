@@ -21,7 +21,7 @@ struct Logger {
 impl log::Log for Logger {
     fn enabled(&self, m: &log::Metadata) -> bool {
         m.level() <= self.level
-            && (m.target().starts_with("dezkvm")
+            && (m.target().starts_with("tetherkvm")
                 || m.target().starts_with("kvm_")
                 || m.level() <= log::Level::Warn)
     }
@@ -54,13 +54,13 @@ impl log::Log for Logger {
 }
 
 pub fn log_path() -> Option<std::path::PathBuf> {
-    crate::project_dirs().map(|d| d.data_local_dir().join("dezkvm.log"))
+    crate::project_dirs().map(|d| d.data_local_dir().join("tetherkvm.log"))
 }
 
 pub fn init(level: Option<&str>) {
     let level = level
         .map(str::to_string)
-        .or_else(|| std::env::var("DEZKVM_LOG").ok())
+        .or_else(|| std::env::var("TETHERKVM_LOG").ok())
         .and_then(|l| l.parse().ok())
         .unwrap_or(log::LevelFilter::Info);
     let file = log_path().and_then(|p| {

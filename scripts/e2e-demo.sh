@@ -8,9 +8,9 @@
 # release shortcut, hold-Escape release, and that input stops reaching the
 # target after release. It does NOT replace real-hardware validation.
 #
-# Usage: scripts/e2e-demo.sh [path/to/dezkvm-desktop]
+# Usage: scripts/e2e-demo.sh [path/to/tetherkvm]
 set -euo pipefail
-BIN=${1:-target/release/dezkvm-desktop}
+BIN=${1:-target/release/tetherkvm}
 WORK=$(mktemp -d)
 trap 'kill $XVFB_PID 2>/dev/null || true; rm -rf "$WORK"' EXIT
 export DISPLAY=${E2E_DISPLAY:-:97}
@@ -22,7 +22,7 @@ REPORT="$WORK/report.txt"
 "$BIN" --demo --demo-report "$REPORT" --exit-after 24 >"$WORK/app.log" 2>&1 &
 APP=$!
 for _ in $(seq 1 50); do
-  WID=$(xdotool search --name "DezKVM Desktop" 2>/dev/null | head -1 || true)
+  WID=$(xdotool search --name "TetherKVM" 2>/dev/null | head -1 || true)
   [ -n "${WID:-}" ] && break
   sleep 0.2
 done
@@ -63,7 +63,7 @@ sleep 0.3
 XDG_CONFIG_HOME="$WORK/cfg2" "$BIN" --demo --session other --exit-after 8 >/dev/null 2>&1 &
 OTHER=$!
 for _ in $(seq 1 50); do
-  WID2=$(xdotool search --name "DezKVM Desktop — other" 2>/dev/null | head -1 || true)
+  WID2=$(xdotool search --name "TetherKVM — other" 2>/dev/null | head -1 || true)
   [ -n "${WID2:-}" ] && break
   sleep 0.2
 done

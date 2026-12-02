@@ -1,0 +1,47 @@
+name: Bug report
+description: Something doesn't work, crashes or behaves unexpectedly.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: TetherKVM version
+      description: Shown in Settings › About, or by `tetherkvm --version`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Your computer's operating system
+      placeholder: e.g. macOS 15.2 on Apple M3, Windows 11 ARM64, Ubuntu 24.04 (Wayland)
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Capture card and KVM cable
+      placeholder: e.g. MS2109 capture stick + CH340/CH9329 cable
+  - type: textarea
+    id: devices
+    attributes:
+      label: Output of `tetherkvm --list-devices`
+      description: |
+        macOS: `/Applications/TetherKVM.app/Contents/MacOS/tetherkvm --list-devices`
+        Windows: `"%LOCALAPPDATA%\Programs\TetherKVM\tetherkvm.exe" --list-devices` (or the portable folder)
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Run with `--log debug`, reproduce the problem, quit, and paste the terminal output
+        (or the log file: see "Where things are stored" in the README). For a crash on macOS,
+        also attach the newest `tetherkvm` report from ~/Library/Logs/DiagnosticReports.
+      render: text

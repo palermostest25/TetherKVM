@@ -6,9 +6,9 @@ members = ["crates/kvm-core", "crates/kvm-hid", "crates/kvm-video", "crates/kvm-
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/palermostest25/DezKVM-Go"
+repository = "https://github.com/palermostest25/TetherKVM"
 rust-version = "1.95"
-authors = ["DezKVM Desktop contributors"]
+authors = ["TetherKVM contributors"]
 
 [workspace.dependencies]
 kvm-core = { path = "crates/kvm-core" }

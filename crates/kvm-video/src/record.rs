@@ -300,7 +300,7 @@ pub fn encode_jpeg(rgb: &[u8], width: u32, height: u32, quality: u8) -> io::Resu
     Ok(out)
 }
 
-/// A timestamped file name like `DezKVM 2026-12-01 13-45-07.png`.
+/// A timestamped file name like `TetherKVM 2026-12-01 13-45-07.png`.
 pub fn timestamped_name(prefix: &str, ext: &str) -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -389,8 +389,8 @@ mod tests {
         let p = tmp("t.png");
         write_png(&p, &[0u8; 4 * 4 * 3], 4, 4).unwrap();
         assert_eq!(&std::fs::read(&p).unwrap()[1..4], b"PNG");
-        let n = timestamped_name("DezKVM", "png");
-        assert!(n.starts_with("DezKVM 2") && n.ends_with(".png"));
+        let n = timestamped_name("TetherKVM", "png");
+        assert!(n.starts_with("TetherKVM 2") && n.ends_with(".png"));
         assert_eq!(civil_from_unix(0), (1970, 1, 1, 0, 0, 0));
         assert_eq!(civil_from_unix(1_796_083_200), (2026, 12, 1, 0, 0, 0));
     }

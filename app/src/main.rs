@@ -1,4 +1,4 @@
-//! DezKVM Desktop — a lightweight, offline USB KVM client.
+//! TetherKVM — a lightweight, offline USB KVM client.
 //!
 //! Combines an HDMI capture card (UVC) for video with a CH9329 UART-to-HID
 //! controller for keyboard and mouse. No browser, no web server, no network.
@@ -19,7 +19,7 @@ mod ui;
 
 use std::path::PathBuf;
 
-pub const APP_NAME: &str = "DezKVM Desktop";
+pub const APP_NAME: &str = "TetherKVM";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, Default)]
@@ -41,7 +41,7 @@ pub struct Args {
 fn usage() -> String {
     format!(
         "{APP_NAME} {VERSION}\n\n\
-         Usage: dezkvm-desktop [options]\n\n\
+         Usage: tetherkvm [options]\n\n\
          Options:\n\
          \x20 --demo                 Run with simulated capture card and HID controller\n\
          \x20 --session <name>       Use a separate settings profile (multiple sessions)\n\
@@ -127,8 +127,53 @@ fn list_devices() {
     }
 }
 
+/// Settings and log locations: `~/.config/tetherkvm` (Linux),
+/// `~/Library/Application Support/TetherKVM` (macOS),
+/// `%APPDATA%\TetherKVM\config` (Windows).
 pub fn project_dirs() -> Option<directories::ProjectDirs> {
-    directories::ProjectDirs::from("org", "DezKVM", "DezKVM Desktop")
+    directories::ProjectDirs::from("", "", "TetherKVM")
+}
+
+/// Copy settings written by pre-release builds (named "DezKVM Desktop")
+/// into the TetherKVM settings folder the first time TetherKVM starts, so
+/// remembered devices and preferences carry over. The old folder is left
+/// untouched.
+fn migrate_legacy_settings() {
+    let (Some(new), Some(old)) = (
+        project_dirs(),
+        directories::ProjectDirs::from("org", "DezKVM", "DezKVM Desktop"),
+    ) else {
+        return;
+    };
+    let (new, old) = (new.config_dir(), old.config_dir());
+    // On macOS the log folder is the same as the settings folder, so check
+    // for settings files rather than for the folder itself.
+    let has_toml = |dir: &std::path::Path| {
+        std::fs::read_dir(dir).is_ok_and(|rd| {
+            rd.flatten()
+                .any(|e| e.path().extension().is_some_and(|x| x == "toml"))
+        })
+    };
+    if has_toml(new) || !has_toml(old) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(old) else {
+        return;
+    };
+    if std::fs::create_dir_all(new).is_err() {
+        return;
+    }
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.extension().is_some_and(|x| x == "toml") {
+            if let Some(name) = p.file_name() {
+                match std::fs::copy(&p, new.join(name)) {
+                    Ok(_) => log::info!("imported settings from {}", p.display()),
+                    Err(err) => log::warn!("could not import {}: {err}", p.display()),
+                }
+            }
+        }
+    }
 }
 
 fn main() {
@@ -155,6 +200,9 @@ fn main() {
         std::env::consts::OS,
         std::env::consts::ARCH
     );
+    if args.settings_path.is_none() {
+        migrate_legacy_settings();
+    }
     if let Err(e) = app::run(args) {
         log::error!("{e}");
         eprintln!("{APP_NAME}: {e}");

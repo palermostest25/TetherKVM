@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure start-up time, memory and per-thread CPU of DezKVM Desktop (Linux).
+"""Measure start-up time, memory and per-thread CPU of TetherKVM (Linux).
 
 Usage: scripts/measure.py <binary> [--demo] [--seconds N]
 

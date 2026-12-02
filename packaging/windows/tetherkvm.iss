@@ -1,5 +1,5 @@
-; Inno Setup script for DezKVM Desktop.
-; Build: iscc /DAppVersion=0.1.0 /DArch=x64 /DSourceDir=<dir with exe> /DOutputDir=<out> dezkvm-desktop.iss
+; Inno Setup script for TetherKVM.
+; Build: iscc /DAppVersion=0.1.0 /DArch=x64 /DSourceDir=<dir with exe> /DOutputDir=<out> tetherkvm.iss
 #ifndef AppVersion
   #define AppVersion "0.1.0"
 #endif
@@ -14,20 +14,20 @@
 #endif
 
 [Setup]
-AppId={{B7C6C6E1-3B53-4E59-9C4A-6D0E5E1A9D41}
-AppName=DezKVM Desktop
+AppId={{846D9CC1-F71E-4A6A-8E63-EC2503614055}
+AppName=TetherKVM
 AppVersion={#AppVersion}
-AppPublisher=DezKVM Desktop contributors
-AppPublisherURL=https://github.com/palermostest25/DezKVM-Go
-DefaultDirName={autopf}\DezKVM Desktop
-DefaultGroupName=DezKVM Desktop
+AppPublisher=TetherKVM contributors
+AppPublisherURL=https://github.com/palermostest25/TetherKVM
+DefaultDirName={autopf}\TetherKVM
+DefaultGroupName=TetherKVM
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir={#OutputDir}
-OutputBaseFilename=DezKVM_Desktop-{#AppVersion}-windows-{#Arch}-setup
+OutputBaseFilename=TetherKVM-{#AppVersion}-windows-{#Arch}-setup
 SetupIconFile=..\..\app\assets\icon.ico
-UninstallDisplayIcon={app}\dezkvm-desktop.exe
+UninstallDisplayIcon={app}\tetherkvm.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -41,21 +41,21 @@ ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 
 [Files]
-Source: "{#SourceDir}\dezkvm-desktop.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\tetherkvm.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\THIRD_PARTY_LICENSES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\THIRD_PARTY_LICENSES_FULL.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#SourceDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 
 [Icons]
-Name: "{autoprograms}\DezKVM Desktop"; Filename: "{app}\dezkvm-desktop.exe"
-Name: "{autodesktop}\DezKVM Desktop"; Filename: "{app}\dezkvm-desktop.exe"; Tasks: desktopicon
+Name: "{autoprograms}\TetherKVM"; Filename: "{app}\tetherkvm.exe"
+Name: "{autodesktop}\TetherKVM"; Filename: "{app}\tetherkvm.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Run]
-Filename: "{app}\dezkvm-desktop.exe"; Description: "{cm:LaunchProgram,DezKVM Desktop}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\tetherkvm.exe"; Description: "{cm:LaunchProgram,TetherKVM}"; Flags: nowait postinstall skipifsilent
 
-; Settings live in %APPDATA%\DezKVM\DezKVM Desktop\config and are kept on uninstall
+; Settings live in %APPDATA%\TetherKVM\config and are kept on uninstall
 ; so a reinstall remembers your devices. Delete that folder to remove them.

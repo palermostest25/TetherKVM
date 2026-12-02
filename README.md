@@ -1,180 +1,267 @@
-# DezKVM Desktop
+<p align="center">
+  <img src="app/assets/icon-256.png" width="128" height="128" alt="TetherKVM icon">
+</p>
 
-A lightweight, fully offline desktop KVM client. Plug a USB HDMI capture card
-and a CH9329 keyboard/mouse cable into your laptop, connect them to a
-headless computer or server, and control it from a native window.
+<h1 align="center">TetherKVM</h1>
 
-* **Native**: Rust with winit + wgpu + egui. No Electron, no browser, no web
-  server, no localhost ports.
-* **Private**: no network access, accounts, analytics or telemetry. Nothing
-  is stored unless you take a screenshot, record, or save settings.
-* **Plug and play**: capture card and cable are found automatically, in any
-  connection order, and reconnect after unplugging.
-* **Mouse that never escapes**: native pointer lock (relative mode) or
-  confinement (absolute mode) with raw input, so the pointer cannot leave
-  the window and stop reaching the target.
-* **No stuck keys**: everything is released on focus loss, release, cable
-  loss and exit.
+<p align="center">
+  <b>Turn your laptop into the screen, keyboard and mouse of any computer.</b><br>
+  A native, offline app for USB HDMI capture cards and CH9329 KVM cables.
+</p>
 
-This application lives in the `desktop/` directory of the DezKVM-Go
-repository and combines ideas from [DezKVM-Go](https://github.com/tobychui/DezKVM-Go)
-(GPL-3.0) and [LinkKVM](https://github.com/robinmind8/LinkKVM) (MIT). See
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for what was taken from each and why.
+<p align="center">
+  <a href="https://github.com/palermostest25/TetherKVM/actions/workflows/ci.yml"><img src="https://github.com/palermostest25/TetherKVM/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/palermostest25/TetherKVM/releases"><img src="https://img.shields.io/github/v/release/palermostest25/TetherKVM?include_prereleases&label=download" alt="Download"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0--or--later-blue" alt="Licence: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="Platforms">
+</p>
 
-## Supported hardware
+---
 
-| Part | Tested chips / examples |
-|---|---|
-| HDMI capture card (UVC) | MacroSilicon MS2109 (USB 2, 1080p30 MJPEG), MS2130 (USB 3, 1080p60 raw), generic "USB Video" cards, Elgato/AVerMedia UVC devices |
-| HID controller | WCH CH9329 in protocol mode, any baud rate (9600 factory default, 115200 recommended) |
-| Serial bridge | CH340/CH341/CH343/CH9102 (integrated KVM cables), CP210x, FT232, PL2303 |
+A rack server with no monitor, a mini PC that won't boot, a machine whose
+network is down: plug a cheap HDMI capture card and a CH9329 keyboard/mouse
+cable into it, connect both to your laptop, and TetherKVM gives you its screen
+in a window and your keyboard and mouse on it — including the BIOS, boot
+menus and OS installers.
 
-The CH9329 keyboard/mouse protocol is implemented from the WCH datasheet and
-unit-tested against every byte-level example in it.
+Nothing is installed on the computer you control, and nothing needs a
+network. It is a "crash cart" that fits in a laptop bag.
 
-## Install
+<p align="center">
+  <img src="docs/images/screenshot.png" width="820" alt="TetherKVM window: device menus and controls in the toolbar, the target's screen in the middle, and frame rate, HID and lock-key status at the bottom">
+  <br><sub>Demo mode (<code>--demo</code>), with a simulated capture card and controller.</sub>
+</p>
 
-Download the package for your system from the GitHub Actions artefacts or the
-releases page.
+## Why TetherKVM
 
-| OS | Package | Notes |
+* **Native and small.** Written in Rust (winit + wgpu + egui). No Electron, no
+  browser, no web server, no localhost ports. Starts in well under a second;
+  the Linux `.deb` is about 5 MB.
+* **Offline and private.** No accounts, analytics, telemetry or update
+  checks. It never opens a network connection.
+* **Plug and play.** Finds the capture card and the cable on its own, in
+  any order, remembers them, and reconnects after they are unplugged.
+* **A mouse that behaves.** Click the picture to take control. Absolute mode
+  puts the target's cursor exactly under yours; relative mode uses native
+  pointer lock with raw input for BIOS setup, installers and games. The pointer
+  cannot slip out of the window, and letterboxing, HiDPI and zoom are
+  accounted for.
+* **A real keyboard.** All keys and modifiers, Windows/⌘ key combinations and
+  Alt+Tab, Ctrl+Alt+Del, BIOS keys, media and power keys, non-US target
+  layouts, Mac↔PC modifier mapping.
+* **No stuck keys.** Everything is released when you let go, switch windows,
+  unplug the cable or quit.
+* **The tools you need on site.** Paste text as keystrokes, an on-screen
+  keyboard, macros, screenshots, recording, audio passthrough, colour
+  controls, zoom and pan, and several KVMs side by side.
+
+## Download
+
+Get the latest build from the
+**[Releases page](https://github.com/palermostest25/TetherKVM/releases)**.
+
+| System | Download | First run |
 |---|---|---|
-| Windows 10/11 x64, ARM64 | `…-setup.exe` (installer, per-user by default) or `…-portable.zip` | Not code-signed: SmartScreen › *More info* › *Run anyway*. Uninstall from *Settings › Apps*. |
-| macOS 11+ (Apple Silicon + Intel, universal) | `.dmg` (drag to Applications) or `.zip` | Ad-hoc signed, not notarised: right-click › *Open* the first time. Allow *Camera* access when asked. Remove by deleting the app. |
-| Linux x64, ARM64 | `.AppImage` (any distro) or `.deb` (Debian/Ubuntu 22.04+) | The `.deb` adds a udev rule so CH340-type cables work without the `dialout` group. Remove with `sudo apt remove dezkvm-desktop`. |
+| **macOS 11+** (Apple Silicon and Intel) | `TetherKVM-…-macos-universal.dmg` | Drag to Applications. The app is not notarised yet: right-click › **Open** the first time, then allow **Camera** access (capture cards are cameras to macOS). |
+| **Windows 10/11** (x64, ARM64) | `…-setup.exe` or `…-portable.zip` | Not code-signed yet: SmartScreen › **More info** › **Run anyway**. |
+| **Linux** (x64, ARM64) | `.AppImage` (any distro) or `.deb` (Debian/Ubuntu 22.04+) | The `.deb` installs a udev rule so the cable works without joining `dialout`. |
 
-Settings are stored in the platform config directory
-(`%APPDATA%\DezKVM\DezKVM Desktop\config`, `~/Library/Application Support/org.DezKVM.DezKVM-Desktop`,
-`~/.config/dezkvmdesktop`). Uninstalling keeps them; delete that folder to
-remove them.
+Development builds of every commit are attached to the
+[CI runs](https://github.com/palermostest25/TetherKVM/actions/workflows/ci.yml)
+(you need to be signed in to GitHub to download them).
+
+## What you need
+
+```
+          HDMI out ─────► HDMI capture card ─── USB ───►
+ Target                                                   Your laptop
+ computer  USB port ◄──── CH9329 KVM cable ──── USB ◄───  running TetherKVM
+```
+
+| Part | Works with |
+|---|---|
+| **HDMI capture card** (any UVC "USB Video" device) | MacroSilicon MS2109 (USB 2, 1080p30 MJPEG) and MS2130 (USB 3, 1080p60), and other UVC cards. MJPEG, YUY2 and NV12 formats. |
+| **Keyboard/mouse controller** | WCH **CH9329** in protocol mode, at any baud rate (9600 factory default; 115200 recommended and can be set from the app). |
+| **USB-serial bridge** | CH340 / CH341 / CH343 / CH9102, as built into integrated "USB KVM" cables, plus CP210x, FT232 and PL2303 adapters wired to a CH9329. |
+
+Cables that put the capture chip and the CH9329 in one housing, and boards
+such as [DezKVM-Go](https://github.com/tobychui/DezKVM-Go), use the same chips
+and appear to TetherKVM as the two separate devices above.
+
+## Quick start
+
+1. Open **TetherKVM**.
+2. Connect the capture card: target's HDMI → card → your laptop.
+3. Connect the KVM cable: target's USB ← cable → your laptop.
+4. When both dots in the toolbar are green, **click the picture** to take control.
+5. To get your mouse and keyboard back, press **Right Ctrl** (**Ctrl+Option**
+   on a Mac) or **hold Escape**. Switching to another window also lets go.
+
+No hardware with you? Start it with `--demo` to try everything against a
+simulated capture card and controller (on macOS:
+`/Applications/TetherKVM.app/Contents/MacOS/tetherkvm --demo`).
 
 ## Using it
-
-1. Start **DezKVM Desktop**.
-2. Connect the HDMI capture card (target HDMI → card → this computer).
-3. Connect the KVM USB cable (target USB ← CH9329 … CH340 → this computer).
-4. The two status dots in the toolbar turn green. **Click the video** to
-   control the target.
-5. Press **Right Ctrl** (**Ctrl+Option** on Mac), or **hold Escape**, to get
-   your mouse and keyboard back. Switching to another window also releases.
 
 ### Toolbar
 
 | Control | What it does |
 |---|---|
-| ● video menu | Choose the capture device and resolution/frame rate, rescan, stop/start. |
-| ● HID menu | Choose the serial port, baud rate, rescan, disconnect, *Release all keys*. Hover to see the target's USB state and lock LEDs. |
-| Keys | Ctrl+Alt+Del, Windows/macOS shortcuts, BIOS keys (Del, F2, F12…), Linux VT switching, media keys, power keys, your macros. Pinned macros appear as buttons next to it. |
-| Clipboard | Type text (or the clipboard) into the target as keystrokes, using the target's layout (US, UK, DE, FR, ES). |
-| Keyboard | On-screen keyboard with sticky modifiers. |
-| Absolute / Relative | Absolute: the target cursor follows yours exactly (desktop OSes). Relative: pointer lock, for BIOS/UEFI, installers and games. |
-| Camera / record | Screenshot (PNG) and recording (Motion-JPEG AVI, no re-encoding for MJPEG cards). |
-| Magnifier | Fit / native 1:1 / fill, zoom and pan, aspect ratio, smooth or sharp scaling, always on top, new session window. |
-| Speaker | Play the capture card's audio locally, volume, mute. |
-| Gear | Settings and diagnostics. |
+| **Video** | Choose the capture card and its resolution/frame rate, rescan, stop or start. |
+| **Keyboard & mouse** | Choose the serial port and baud rate, rescan, disconnect, release all keys. Hover to see whether the target has enumerated the USB device, and its Num/Caps/Scroll Lock lights. |
+| **Ctrl+Alt+Del** and **⌘ shortcuts** | Ctrl+Alt+Del, Windows and macOS shortcuts, BIOS keys (Del, F2, F12, …), Linux console switching, media and power keys, and your macros. Pinned macros get their own buttons. |
+| **Paste** | Types text, or your clipboard, into the target as keystrokes, using the target's keyboard layout (US, UK, DE, FR, ES). |
+| **On-screen keyboard** | Every key, with sticky modifiers. |
+| **Absolute / Relative** | Absolute: the target's cursor follows yours (desktop operating systems). Relative: pointer lock, for BIOS/UEFI, installers and games. |
+| **Screenshot / Record** | PNG screenshots and Motion-JPEG AVI recordings (MJPEG cards are recorded without re-encoding). |
+| **View** | Fit, native 1:1 or fill; zoom and pan; aspect ratio; smooth or sharp scaling; always on top; new session window. |
+| **Audio** | Play the capture card's audio on your laptop, with volume and mute. |
+| **Settings** | Everything below, plus diagnostics. |
 
-Local shortcuts (only while **not** controlling): `F11` fullscreen,
-`Ctrl/⌘+Shift+S` screenshot, `Ctrl/⌘+Shift+R` record, `Ctrl/⌘+Shift+V` type
-the clipboard, `Ctrl/⌘+Shift+K` on-screen keyboard, `Ctrl/⌘+,` settings,
-`Ctrl/⌘ + / − / 0` zoom, `Ctrl/⌘ + wheel` zoom at the pointer.
+Shortcuts while you are **not** controlling the target: `F11` full screen,
+`Ctrl/⌘+Shift+S` screenshot, `Ctrl/⌘+Shift+R` record, `Ctrl/⌘+Shift+V` paste
+clipboard, `Ctrl/⌘+Shift+K` on-screen keyboard, `Ctrl/⌘+,` settings,
+`Ctrl/⌘ + / − / 0` zoom, `Ctrl/⌘ + scroll` zoom at the pointer.
 
-### Settings highlights
+### Settings
 
-* **Keyboard & mouse**: release shortcut, hold-Escape release, relative
+* **Keyboard & mouse:** release shortcut and hold-Escape release, relative
   sensitivity, scroll speed and direction, trackpad scrolling, horizontal
-  scrolling as Shift+wheel, side buttons as browser back/forward, Mac→PC
-  modifier mapping, capture of OS shortcuts (Windows key, Alt+Tab), typing
-  speed and target layout.
-* **Controller**: read the CH9329 configuration, switch it to 115200 baud
-  (takes effect after a power cycle of the cable), restore factory defaults.
-* **Video**: brightness, contrast, saturation, gamma (GPU, no extra latency),
-  no-signal detection.
-* **Macros**: one step per line — `Ctrl+Alt+Delete`, `wait 500`,
-  `type: text`, `hold Shift`, `release all`, `media Mute`, `repeat 3 Tab`.
-* **Profiles**: remember several capture card + cable + mode combinations.
-* **Diagnostics**: frame rates, decode time, capture-to-display latency,
-  HID round-trip time, errors, memory, GPU.
+  scrolling, side buttons as back/forward, Mac↔PC modifier mapping,
+  capturing OS shortcuts (Windows key, Alt+Tab), typing speed and target layout.
+* **Controller:** read the CH9329's configuration, switch it to 115200 baud
+  (applies after the cable is power-cycled), restore factory defaults.
+* **Video:** brightness, contrast, saturation and gamma (applied on the GPU, no
+  added latency), no-signal detection.
+* **Macros:** one step per line, for example `Ctrl+Alt+Delete`, `wait 500`,
+  `type: hello`, `hold Shift`, `release all`, `media Mute`, `repeat 3 Tab`.
+* **Profiles:** remember several capture card, cable and mode combinations.
+* **Diagnostics:** frame rates, decode time, capture-to-display latency, HID
+  round-trip time, errors, memory and GPU.
 
-### Several KVMs at once
+### Several computers at once
 
-*View › New session window* starts another window with its own settings
+**View › New session window** opens another window with its own settings
 (`--session <name>`). Devices in use by one window are skipped by the
-other, so two capture cards and two cables can be used side by side.
+others, so two capture cards and two cables can run side by side.
 
 ### Command line
 
 ```
-dezkvm-desktop [--demo] [--session NAME] [--settings FILE] [--reset-settings]
-               [--list-devices] [--log LEVEL] [--exit-after SECS] [--demo-report FILE]
+tetherkvm [--demo] [--session NAME] [--settings FILE] [--reset-settings]
+          [--list-devices] [--log LEVEL] [--version] [--help]
 ```
 
-`--demo` runs with a **simulated** capture card and CH9329 (clearly labelled
-in the window), for trying the app or developing without hardware.
-`--list-devices` prints the detected serial ports, capture devices and modes.
+`--list-devices` prints the serial ports, capture cards and video modes
+TetherKVM can see, which is the first thing to check if a device is not found.
+
+### Where things are stored
+
+| | Settings | Log |
+|---|---|---|
+| macOS | `~/Library/Application Support/TetherKVM` | same folder |
+| Windows | `%APPDATA%\TetherKVM\config` | `%LOCALAPPDATA%\TetherKVM\data` |
+| Linux | `~/.config/tetherkvm` | `~/.local/share/tetherkvm` |
+
+Screenshots and recordings go to `Pictures/TetherKVM` and `Videos/TetherKVM`
+unless you choose another folder. Uninstalling leaves your settings; delete the
+folder to remove them.
 
 ## Platform notes
 
-Some behaviour differs by OS (Wayland and macOS system shortcuts,
-Ctrl+Alt+Delete on Windows, permissions). See
-[docs/PLATFORM_NOTES.md](docs/PLATFORM_NOTES.md).
+Wayland, macOS and Windows each limit what an app may capture (for example,
+macOS keeps ⌘Tab for itself, and Windows reserves the real Ctrl+Alt+Del; use
+the toolbar button instead). [docs/PLATFORM_NOTES.md](docs/PLATFORM_NOTES.md)
+lists the details and permissions for each system.
+
+## Project status
+
+TetherKVM is a **preview**. The protocol, input, video and device-handling
+code is tested automatically on Linux, Windows and macOS against simulated
+devices, and end-to-end tests drive the real window on Linux. Testing with real
+capture cards and cables is under way. [docs/STATUS.md](docs/STATUS.md) lists exactly what has been
+verified, and how.
+
+Reports from real hardware are the most useful contribution right now: if a
+capture card or cable doesn't work, [open an issue](https://github.com/palermostest25/TetherKVM/issues/new/choose)
+with the output of `tetherkvm --list-devices` and `tetherkvm --log debug`.
+[docs/HARDWARE_VALIDATION.md](docs/HARDWARE_VALIDATION.md) is the checklist used
+to validate a device.
 
 ## Building from source
 
-Requirements: Rust 1.95+ (stable).
+You need Rust (the version is pinned in `rust-toolchain.toml` and installed by
+rustup automatically) and:
 
-* Linux: `sudo apt install libasound2-dev libxkbcommon-dev libwayland-dev clang libclang-dev`
-* macOS: Xcode command line tools.
-* Windows: Visual Studio Build Tools (MSVC).
+* **Linux:** `sudo apt install libasound2-dev libxkbcommon-dev libwayland-dev clang libclang-dev`
+* **macOS:** Xcode command-line tools
+* **Windows:** Visual Studio Build Tools (MSVC)
 
 ```bash
-cd desktop
 cargo build --release
 ```
 
 ```bash
-./target/release/dezkvm-desktop --demo
+./target/release/tetherkvm --demo
 ```
 
-Audio support is a default feature; build without it with
-`cargo build --release --no-default-features`.
+Audio passthrough is a default feature; `cargo build --release
+--no-default-features` builds without it.
 
-Packages: `packaging/linux/build-appimage.sh`, `packaging/linux/build-deb.sh`,
-`packaging/macos/build-app.sh`, `packaging/windows/package.ps1` (all used by
-`.github/workflows/desktop.yml`). Regenerate licence notices with
-`python3 scripts/gen-licenses.py` and icons with `python3 packaging/make_icons.py`.
-
-## Testing
+### Tests
 
 ```bash
 cargo test --workspace
 ```
 
 ```bash
-scripts/e2e-demo.sh target/release/dezkvm-desktop
+scripts/e2e-demo.sh target/release/tetherkvm
 ```
 
-* Unit tests: CH9329 encoding (datasheet examples), checksums, frame parser
-  (chunking, garbage, bad checksums, fuzz), absolute/relative mouse reports,
-  keyboard reports, 6-key rollover and overflow, modifier handling and
-  remapping, coordinate mapping (letterbox, HiDPI, zoom/pan, native),
-  release-shortcut state machine, layouts, macros, device identity matching,
-  settings persistence/corruption handling, mode negotiation, MJPEG decoding
-  (incl. frames without Huffman tables and corrupted data), YUV conversion,
-  no-signal detection, AVI writing, audio resampling.
-* Integration tests (`crates/kvm-hid/tests`): the HID worker against a
-  protocol-accurate CH9329 **simulator** — auto-baud, unplug/replug,
-  chip power loss, corrupted replies, error statuses, coalescing, typing,
-  macro cancel, mode switching, shutdown release, configuration changes.
-* Video pipeline tests against a **simulated** capture device (MJPEG and
-  YUY2, latest-frame dropping, no-signal, recording).
-* `scripts/e2e-demo.sh` drives the real application window under Xvfb with
-  xdotool (capture, typing, absolute mouse, release shortcuts) against the
-  simulators.
+* **Unit tests** cover the CH9329 protocol against every example in the WCH
+  datasheet, a fuzzed frame parser, keyboard and mouse reports, rollover,
+  modifier mapping, coordinate mapping (letterbox, HiDPI, zoom), the release
+  shortcut, layouts, macros, settings recovery, MJPEG/YUV decoding, no-signal
+  detection, AVI writing and audio resampling.
+* **Integration tests** run the HID worker against a byte-accurate CH9329
+  simulator: auto-baud, unplug and replug, power loss, corrupted replies,
+  coalescing, typing, mode switches and clean shutdown.
+* **End-to-end tests** (`scripts/e2e-demo*.sh`) drive the real window under
+  Xvfb with xdotool: capture, typing, absolute and relative mouse, release
+  shortcuts, focus loss, screenshots and recording.
 
-All automated tests use simulated devices. Real hardware must be validated
-with [docs/HARDWARE_VALIDATION.md](docs/HARDWARE_VALIDATION.md). [docs/STATUS.md](docs/STATUS.md) lists exactly what is verified where, and [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) the measured performance.
+### Packaging
 
-## Licence
+`packaging/linux/build-appimage.sh`, `packaging/linux/build-deb.sh`,
+`packaging/macos/build-app.sh` and `packaging/windows/package.ps1` build the
+packages; [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs them for
+every platform and publishes a release when a `v*` tag is pushed. Regenerate the
+licence notices with `python3 scripts/gen-licenses.py` and the icons with
+`python3 packaging/make_icons.py`.
 
-GPL-3.0-or-later (this repository's licence). Third-party licences are listed
-in `THIRD_PARTY_LICENSES.md` and shipped in full with every package.
+### Layout
+
+```
+crates/kvm-core    protocol, HID state, layouts, coordinates, settings (no I/O)
+crates/kvm-hid     serial transport, discovery, HID worker, CH9329 simulator
+crates/kvm-video   capture backends (V4L2, Media Foundation, AVFoundation), decoding, recording
+crates/kvm-audio   capture-card audio passthrough
+app                window, GPU renderer, input capture, UI
+```
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the design: threads,
+latency, input capture on each OS, and why each choice was made.
+
+## Credits and licence
+
+TetherKVM is free software under the
+[GNU General Public License v3.0 or later](LICENSE).
+
+It grew out of a native client written for
+[DezKVM-Go](https://github.com/tobychui/DezKVM-Go) by Toby Chui (GPL-3.0), whose
+CH9329 handling, device detection and no-signal detection it builds on, and it
+takes ideas from [LinkKVM](https://github.com/robinmind8/LinkKVM) (MIT). The
+interface uses the [Inter](https://rsms.me/inter/) typeface (SIL Open Font
+Licence). All third-party licences are listed in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and shipped in full with
+every package.

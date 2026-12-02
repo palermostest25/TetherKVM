@@ -629,7 +629,8 @@ impl App {
             .screenshot_dir
             .clone()
             .or_else(|| {
-                directories::UserDirs::new().and_then(|u| u.picture_dir().map(|p| p.join("DezKVM")))
+                directories::UserDirs::new()
+                    .and_then(|u| u.picture_dir().map(|p| p.join("TetherKVM")))
             })
             .unwrap_or_else(|| PathBuf::from("."))
     }
@@ -640,7 +641,8 @@ impl App {
             .recording_dir
             .clone()
             .or_else(|| {
-                directories::UserDirs::new().and_then(|u| u.video_dir().map(|p| p.join("DezKVM")))
+                directories::UserDirs::new()
+                    .and_then(|u| u.video_dir().map(|p| p.join("TetherKVM")))
             })
             .unwrap_or_else(|| PathBuf::from("."))
     }
@@ -651,7 +653,7 @@ impl App {
             return;
         };
         let dir = self.screenshot_dir();
-        let path = dir.join(kvm_video::record::timestamped_name("DezKVM", "png"));
+        let path = dir.join(kvm_video::record::timestamped_name("TetherKVM", "png"));
         let (w, h) = (frame.width, frame.height);
         let rgb = frame.to_rgb();
         self.ui.last_frame = Some(frame);
@@ -682,7 +684,7 @@ impl App {
         }
         self.session
             .video
-            .start_recording(dir.join(kvm_video::record::timestamped_name("DezKVM", "avi")));
+            .start_recording(dir.join(kvm_video::record::timestamped_name("TetherKVM", "avi")));
     }
 
     pub fn paste_clipboard(&mut self) {

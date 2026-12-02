@@ -6,21 +6,21 @@ BIN=$1; DEBARCH=$2; VERSION=$3; OUT=$4
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d)
-PKG="$WORK/dezkvm-desktop_${VERSION}_${DEBARCH}"
-mkdir -p "$PKG/DEBIAN" "$PKG/usr/bin" "$PKG/usr/share/applications" "$PKG/usr/share/doc/dezkvm-desktop" "$PKG/usr/lib/udev/rules.d" "$OUT"
-install -m755 "$BIN" "$PKG/usr/bin/dezkvm-desktop"
-install -m644 "$HERE/dezkvm-desktop.desktop" "$PKG/usr/share/applications/"
+PKG="$WORK/tetherkvm_${VERSION}_${DEBARCH}"
+mkdir -p "$PKG/DEBIAN" "$PKG/usr/bin" "$PKG/usr/share/applications" "$PKG/usr/share/doc/tetherkvm" "$PKG/usr/lib/udev/rules.d" "$OUT"
+install -m755 "$BIN" "$PKG/usr/bin/tetherkvm"
+install -m644 "$HERE/tetherkvm.desktop" "$PKG/usr/share/applications/"
 for s in 16 32 48 64 128 256 512; do
   d="$PKG/usr/share/icons/hicolor/${s}x${s}/apps"; mkdir -p "$d"
-  install -m644 "$ROOT/app/assets/icon-$s.png" "$d/dezkvm-desktop.png"
+  install -m644 "$ROOT/app/assets/icon-$s.png" "$d/tetherkvm.png"
 done
-install -m644 "$HERE/70-dezkvm-desktop.rules" "$PKG/usr/lib/udev/rules.d/"
-cp "$ROOT/../LICENSE" "$PKG/usr/share/doc/dezkvm-desktop/copyright"
-install -m644 "$ROOT/THIRD_PARTY_LICENSES.md" "$PKG/usr/share/doc/dezkvm-desktop/"
-[ -f "$ROOT/THIRD_PARTY_LICENSES_FULL.txt" ] && gzip -9c "$ROOT/THIRD_PARTY_LICENSES_FULL.txt" > "$PKG/usr/share/doc/dezkvm-desktop/THIRD_PARTY_LICENSES_FULL.txt.gz"
+install -m644 "$HERE/70-tetherkvm.rules" "$PKG/usr/lib/udev/rules.d/"
+cp "$ROOT/LICENSE" "$PKG/usr/share/doc/tetherkvm/copyright"
+install -m644 "$ROOT/THIRD_PARTY_LICENSES.md" "$PKG/usr/share/doc/tetherkvm/"
+[ -f "$ROOT/THIRD_PARTY_LICENSES_FULL.txt" ] && gzip -9c "$ROOT/THIRD_PARTY_LICENSES_FULL.txt" > "$PKG/usr/share/doc/tetherkvm/THIRD_PARTY_LICENSES_FULL.txt.gz"
 SIZE=$(du -sk "$PKG/usr" | cut -f1)
 cat > "$PKG/DEBIAN/control" <<CTRL
-Package: dezkvm-desktop
+Package: tetherkvm
 Version: ${VERSION}
 Section: utils
 Priority: optional
@@ -28,8 +28,8 @@ Architecture: ${DEBARCH}
 Installed-Size: ${SIZE}
 Depends: libc6 (>= 2.35), libasound2t64 | libasound2, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libxcursor1, libxi6
 Recommends: mesa-vulkan-drivers | libvulkan1 | libgl1, libwayland-client0
-Maintainer: DezKVM Desktop contributors <noreply@users.noreply.github.com>
-Homepage: https://github.com/palermostest25/DezKVM-Go
+Maintainer: TetherKVM contributors <noreply@users.noreply.github.com>
+Homepage: https://github.com/palermostest25/TetherKVM
 Description: Lightweight offline USB KVM client
  Control a headless computer from this one through a USB HDMI capture card
  (UVC) and a CH9329 UART-to-USB-HID keyboard/mouse controller. Native
@@ -48,5 +48,5 @@ exit 0
 SH
 cp "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/postrm"
 chmod 755 "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/postrm"
-dpkg-deb --root-owner-group --build "$PKG" "$OUT/dezkvm-desktop_${VERSION}_${DEBARCH}.deb"
+dpkg-deb --root-owner-group --build "$PKG" "$OUT/tetherkvm_${VERSION}_${DEBARCH}.deb"
 rm -rf "$WORK"

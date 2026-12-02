@@ -1,11 +1,11 @@
 [package]
-name = "dezkvm-desktop"
+name = "tetherkvm"
 description = "Lightweight, offline USB KVM client for HDMI capture cards and CH9329 HID controllers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-default-run = "dezkvm-desktop"
+default-run = "tetherkvm"
 
 [features]
 default = ["audio"]

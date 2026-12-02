@@ -1,61 +1,106 @@
-"""Generate the application icon set (PNG, ICO, ICNS) with Pillow.
+#!/usr/bin/env python3
+"""Draw the TetherKVM app icon and write every size the packages need.
 
-Run: python3 packaging/make_icons.py   (from the desktop/ directory)
+A screen with a pointer, tethered by a cable to a USB plug, on the app's
+accent-blue tile. Run from the repository root (needs Pillow):
+
+    python3 packaging/make_icons.py
+
+Writes app/assets/icon-{16..1024}.png, icon.ico (Windows) and icon.icns
+(macOS).
 """
+import math
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter
 
-OUT = Path(__file__).resolve().parent.parent / "app" / "assets"
-S = 1024
-SS = 4  # supersampling factor
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "app" / "assets"
+S = 4096  # drawing size; downsampled for smooth edges
+TOP, BOTTOM = (0x5B, 0x9B, 0xFF), (0x2F, 0x4F, 0xE0)  # accent #4C8DFF in between
+WHITE = (255, 255, 255, 255)
+POINTER = (0x7D, 0xF0, 0xD0, 255)
 
 
-def lerp(a, b, t):
-    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(len(a)))
+def u(v: float) -> int:
+    """Map a 0..1024 design coordinate to the drawing size."""
+    return round(v * S / 1024)
 
 
-def make(size=S):
-    n = size * SS
-    img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
-    # Diagonal gradient background.
-    top, bottom = (40, 110, 255), (88, 44, 214)
-    grad = Image.new("RGBA", (n, n))
-    gd = ImageDraw.Draw(grad)
-    for y in range(n):
-        gd.line([(0, y), (n, y)], fill=lerp(top, bottom, y / n) + (255,))
-    mask = Image.new("L", (n, n), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([int(n * 0.06), int(n * 0.06), int(n * 0.94), int(n * 0.94)], radius=int(n * 0.21), fill=255)
-    img.paste(grad, (0, 0), mask)
+def tile() -> Image.Image:
+    # Vertical gradient, then cut to the macOS-style rounded tile
+    # (824 px body with 100 px margins on a 1024 canvas).
+    grad = Image.new("RGBA", (S, S))
+    px = ImageDraw.Draw(grad)
+    for y in range(S):
+        t = y / (S - 1)
+        c = tuple(round(a + (b - a) * t) for a, b in zip(TOP, BOTTOM))
+        px.line([(0, y), (S, y)], fill=c + (255,))
+    mask = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        [u(100), u(100), u(924), u(924)], radius=u(185), fill=255
+    )
+    out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    out.paste(grad, (0, 0), mask)
+    return out
+
+
+def bezier(p0, p1, p2, p3, n=240):
+    pts = []
+    for i in range(n + 1):
+        t = i / n
+        a, b, c, d = (1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t**2, t**3
+        pts.append((a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
+                    a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]))
+    return pts
+
+
+def thick_line(d: ImageDraw.ImageDraw, pts, width, fill):
+    # Round-capped polyline: segments plus a disc at every joint.
+    r = width / 2
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        d.line([(x0, y0), (x1, y1)], fill=fill, width=round(width))
+    for x, y in pts:
+        d.ellipse([x - r, y - r, x + r, y + r], fill=fill)
+
+
+def draw() -> Image.Image:
+    img = tile()
     d = ImageDraw.Draw(img)
-    w = int(n * 0.035)
-    # Monitor.
-    x0, y0, x1, y1 = n * 0.22, n * 0.24, n * 0.78, n * 0.64
-    d.rounded_rectangle([x0, y0, x1, y1], radius=int(n * 0.05), outline=(255, 255, 255, 255), width=w)
+    stroke = u(46)
+    # Screen.
+    d.rounded_rectangle([u(232), u(236), u(792), u(612)], radius=u(56),
+                        outline=WHITE, width=stroke)
+    # Pointer inside the screen.
+    tip = (u(452), u(330))
+    arrow = [(0, 0), (0, 196), (52, 152), (92, 236), (128, 220), (90, 138), (156, 132)]
+    d.polygon([(tip[0] + u(x * 0.92), tip[1] + u(y * 0.92)) for x, y in arrow], fill=POINTER)
     # Stand.
-    d.rounded_rectangle([n * 0.46, y1, n * 0.54, n * 0.72], radius=int(n * 0.01), fill=(255, 255, 255, 255))
-    d.rounded_rectangle([n * 0.36, n * 0.71, n * 0.64, n * 0.75], radius=int(n * 0.02), fill=(255, 255, 255, 255))
-    # Pointer arrow inside the screen.
-    cx, cy, sc = n * 0.43, n * 0.33, n * 0.0034
-    arrow = [(0, 0), (0, 62), (16, 48), (27, 72), (38, 67), (27, 44), (48, 44)]
-    pts = [(cx + x * sc, cy + y * sc) for x, y in arrow]
-    d.polygon(pts, fill=(120, 230, 255, 255))
-    # USB plug glyph at the bottom right.
-    px, py = n * 0.63, n * 0.79
-    d.rounded_rectangle([px, py, px + n * 0.12, py + n * 0.055], radius=int(n * 0.012), fill=(255, 255, 255, 230))
-    d.rectangle([px + n * 0.025, py + n * 0.018, px + n * 0.04, py + n * 0.037], fill=(70, 80, 230, 255))
-    d.rectangle([px + n * 0.08, py + n * 0.018, px + n * 0.095, py + n * 0.037], fill=(70, 80, 230, 255))
-    return img.resize((size, size), Image.LANCZOS)
+    d.rounded_rectangle([u(488), u(612), u(536), u(690)], radius=u(8), fill=WHITE)
+    d.rounded_rectangle([u(392), u(676), u(632), u(722)], radius=u(23), fill=WHITE)
+    # Tether: a cable from the stand's foot curving down to a USB plug.
+    cable = bezier((u(608), u(699)), (u(720), u(699)), (u(700), u(812)), (u(800), u(812)))
+    thick_line(d, cable, u(30), WHITE)
+    # Plug: body plus a smaller metal tip with contacts.
+    d.rounded_rectangle([u(788), u(774), u(858), u(850)], radius=u(14), fill=WHITE)
+    d.rounded_rectangle([u(852), u(786), u(892), u(838)], radius=u(8), fill=WHITE)
+    for y in (800, 818):
+        d.rectangle([u(862), u(y), u(878), u(y + 8)], fill=BOTTOM + (255,))
+    return img
 
 
-def main():
+def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    base = make(S)
+    big = draw()
     sizes = [16, 24, 32, 48, 64, 128, 256, 512, 1024]
+    images = {}
     for s in sizes:
-        base.resize((s, s), Image.LANCZOS).save(OUT / f"icon-{s}.png")
-    base.save(OUT / "icon.ico", sizes=[(s, s) for s in [16, 24, 32, 48, 64, 128, 256]])
-    base.save(OUT / "icon.icns")
-    print("icons written to", OUT)
+        im = big.resize((s, s), Image.Resampling.LANCZOS)
+        im.save(OUT / f"icon-{s}.png", optimize=True)
+        images[s] = im
+    images[256].save(OUT / "icon.ico", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
+    images[1024].save(OUT / "icon.icns")
+    print("wrote", ", ".join(f"icon-{s}.png" for s in sizes), "icon.ico, icon.icns")
 
 
 if __name__ == "__main__":

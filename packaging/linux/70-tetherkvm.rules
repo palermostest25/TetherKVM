@@ -1,4 +1,4 @@
-# DezKVM Desktop: give the logged-in desktop user access to the USB-to-serial
+# TetherKVM: give the logged-in desktop user access to the USB-to-serial
 # bridges used by CH9329 KVM cables, without joining the dialout group.
 # Only WCH (QinHeng) bridges are listed; other adapters still work for users
 # in the dialout/uucp group.

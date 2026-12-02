@@ -100,7 +100,7 @@ impl Gfx {
             adapter_info.device_type
         );
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("dezkvm"),
+            label: Some("tetherkvm"),
             required_features: wgpu::Features::empty(),
             required_limits:
                 wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),

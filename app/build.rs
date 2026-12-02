@@ -4,9 +4,9 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/icon.ico")
-            .set("ProductName", "DezKVM Desktop")
-            .set("FileDescription", "DezKVM Desktop - USB KVM client")
-            .set("CompanyName", "DezKVM Desktop contributors")
+            .set("ProductName", "TetherKVM")
+            .set("FileDescription", "TetherKVM - USB KVM client")
+            .set("CompanyName", "TetherKVM contributors")
             .set("LegalCopyright", "GPL-3.0-or-later");
         if let Err(e) = res.compile() {
             // Missing resource compiler must not break development builds.

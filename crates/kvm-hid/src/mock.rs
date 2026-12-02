@@ -373,7 +373,7 @@ impl Inner {
                 self.pending_baud = Some(9600);
             }
             Cmd::GetUsbString => {
-                let s = b"DezKVM Sim";
+                let s = b"TetherKVM Sim";
                 let mut v = vec![d.first().copied().unwrap_or(0), s.len() as u8];
                 v.extend_from_slice(s);
                 self.reply(code | 0x80, &v);

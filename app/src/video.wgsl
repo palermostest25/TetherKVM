@@ -1,4 +1,4 @@
-// Video rendering for DezKVM Desktop.
+// Video rendering for TetherKVM.
 //
 // Pass 1 (only for YUV sources): convert the packed/planar YUV texture to an
 // RGBA texture at the frame's native size using exact texel loads.

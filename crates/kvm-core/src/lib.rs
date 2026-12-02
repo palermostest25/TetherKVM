@@ -1,4 +1,4 @@
-//! Platform-independent core of DezKVM Desktop.
+//! Platform-independent core of TetherKVM.
 //!
 //! Everything in this crate is pure logic with no I/O beyond reading and
 //! writing the settings file, so it is exhaustively unit tested and shared

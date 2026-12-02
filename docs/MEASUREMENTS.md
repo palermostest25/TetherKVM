@@ -47,13 +47,13 @@ the hardware checklist.
 ## How to reproduce
 
 ```bash
-cd desktop && cargo build --release
+cargo build --release
 ```
 
 ```bash
-DISPLAY=:0 python3 scripts/measure.py target/release/dezkvm-desktop --seconds 10
+DISPLAY=:0 python3 scripts/measure.py target/release/tetherkvm --seconds 10
 ```
 
 ```bash
-DISPLAY=:0 python3 scripts/measure.py target/release/dezkvm-desktop --demo --seconds 10
+DISPLAY=:0 python3 scripts/measure.py target/release/tetherkvm --demo --seconds 10
 ```

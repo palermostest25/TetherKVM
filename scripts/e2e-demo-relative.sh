@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Second GUI end-to-end scenario (simulated devices): relative mouse mode
 # with pointer capture, screenshot and recording shortcuts.
-# Usage: scripts/e2e-demo-relative.sh [path/to/dezkvm-desktop]
+# Usage: scripts/e2e-demo-relative.sh [path/to/tetherkvm]
 set -euo pipefail
-BIN=${1:-target/release/dezkvm-desktop}
+BIN=${1:-target/release/tetherkvm}
 WORK=$(mktemp -d)
 trap 'kill $XVFB_PID 2>/dev/null || true; rm -rf "$WORK"' EXIT
 export DISPLAY=${E2E_DISPLAY:-:98}
@@ -23,7 +23,7 @@ REPORT="$WORK/report.txt"
 "$BIN" --demo --settings "$WORK/settings.toml" --demo-report "$REPORT" --exit-after 16 >"$WORK/app.log" 2>&1 &
 APP=$!
 for _ in $(seq 1 50); do
-  WID=$(xdotool search --name "DezKVM Desktop" 2>/dev/null | head -1 || true)
+  WID=$(xdotool search --name "TetherKVM" 2>/dev/null | head -1 || true)
   [ -n "${WID:-}" ] && break
   sleep 0.2
 done

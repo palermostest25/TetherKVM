@@ -1,4 +1,4 @@
-//! Video capture for DezKVM Desktop.
+//! Video capture for TetherKVM.
 //!
 //! Backends: Video4Linux2 (Linux), Media Foundation via `nokhwa` (Windows),
 //! native AVFoundation (macOS), and a simulator for the demo mode.

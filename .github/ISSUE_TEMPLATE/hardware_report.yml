@@ -1,0 +1,38 @@
+name: Hardware report
+description: Tell us how TetherKVM works with your capture card or KVM cable, good or bad.
+labels: [hardware]
+body:
+  - type: input
+    id: hardware
+    attributes:
+      label: Device
+      description: Product name, and the chip if you know it.
+      placeholder: e.g. "USB 3.0 HDMI capture (MS2130)", "KVM cable with CH340 + CH9329"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works fully
+        - Works with problems
+        - Doesn't work
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and TetherKVM version
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Modes that work, problems seen, and anything from docs/HARDWARE_VALIDATION.md you checked.
+  - type: textarea
+    id: devices
+    attributes:
+      label: Output of `tetherkvm --list-devices`
+      render: text

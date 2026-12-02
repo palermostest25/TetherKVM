@@ -1832,7 +1832,7 @@ fn tab_general(ui: &mut Ui, f: &mut Frame) {
                 .unwrap_or_default();
             let r = ui.add(
                 egui::TextEdit::singleline(&mut text)
-                    .hint_text("Default (Pictures/Videos › DezKVM)")
+                    .hint_text("Default (Pictures/Videos › TetherKVM)")
                     .desired_width(260.0),
             );
             if r.changed() {
@@ -2618,7 +2618,7 @@ fn tab_diagnostics(ui: &mut Ui, f: &mut Frame) {
 }
 
 const THIRD_PARTY: &str = include_str!("../../THIRD_PARTY_LICENSES.md");
-const LICENSE: &str = include_str!("../../../LICENSE");
+const LICENSE: &str = include_str!("../../LICENSE");
 
 fn tab_about(ui: &mut Ui, _f: &mut Frame) {
     ui.label(
@@ -2629,6 +2629,7 @@ fn tab_about(ui: &mut Ui, _f: &mut Frame) {
     ui.label("A lightweight, offline USB KVM client for HDMI capture cards and CH9329 keyboard/mouse controllers.");
     ui.add_space(4.0);
     ui.label("Licence: GNU GPL v3.0 or later.");
+    ui.label("Source code, releases and issues: github.com/palermostest25/TetherKVM");
     ui.label("Based on ideas and protocol work from DezKVM-Go by Toby Chui (GPL-3.0) and LinkKVM (MIT). CH9329 protocol implemented from the WCH datasheet.");
     section(ui, "Privacy");
     hint(ui, "No network connections, accounts, analytics or telemetry. Video, keystrokes and clipboard contents are never stored unless you explicitly take a screenshot, record, or paste.");

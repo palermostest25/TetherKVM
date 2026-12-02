@@ -1,8 +1,12 @@
-# DezKVM Desktop — architecture and design decisions
+# TetherKVM — architecture and design decisions
 
 ## 1. Upstream analysis
 
-### DezKVM-Go (this repository, GPL-3.0)
+TetherKVM started as a native desktop client inside a fork of DezKVM-Go and
+became its own project. It is written from scratch in Rust and builds on two
+existing projects:
+
+### [DezKVM-Go](https://github.com/tobychui/DezKVM-Go) (Toby Chui, GPL-3.0)
 
 A web application (vanilla JS) that talks to the CH9329 through the browser's
 Web Serial API and shows the capture card through `getUserMedia`. Strengths
@@ -23,7 +27,7 @@ Limitations addressed: it needs Chromium (Web Serial), HTTPS or a local web
 server, relative mode relies on the browser Pointer Lock API, and the
 browser cannot capture OS shortcuts.
 
-### LinkKVM (MIT)
+### [LinkKVM](https://github.com/robinmind8/LinkKVM) (MIT)
 
 A Tauri v2 (WebView) + React application. Ideas carried over: native
 desktop packaging, a settings panel, quick actions, TOML configuration, and
@@ -70,7 +74,7 @@ render pass. The app integrates `egui-winit` and `egui-wgpu` directly.
 ## 3. Components
 
 ```
-desktop/
+.
 ├── crates/kvm-core    pure logic, no I/O (except settings file)
 │     ch9329      protocol encoder, streaming parser, chip info/config
 │     hid         target-side HID state (6KRO + overflow, buttons, media)
